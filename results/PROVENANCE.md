@@ -42,8 +42,9 @@ arithmetic ran alongside.
 
 ## `pyscf_odd_electron_check.txt`
 
-The record carries its own date, command and commit: it was made again with the script that prints them. Its first run,
-at commit 517d362 from 17:08 to 17:09 UTC, gave the same numbers.
+Command: `python quantum/check_pyscf_odd_electrons.py > results/pyscf_odd_electron_check.txt`, from 17:08 to 17:09 UTC,
+at commit 517d362 with `quantum/` unmodified (in the same second worktree). The record gives the versions but not the
+date, the command or the commit.
 
 ## `pyscf_probe_log.txt` (from before the Ni–Al work)
 
