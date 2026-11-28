@@ -299,13 +299,13 @@ eV/atom, so the relaxed value is the same, −0.638 ± 0.008 eV/atom.
 Comparison. Calorimetry gives −0.685 eV/atom, with −0.60 to −0.70 across methods, and MACE −0.659 (mpa-0) and −0.692
 (MP-0). Published PBE calculations, each value read in the source:
 
-| PBE source | B2 NiAl Ef (eV/atom) | a (Å) | L1₂ Ni₃Al Ef (eV/atom) | a (Å) |
+| PBE source (spin-polarised, ferromagnetic fcc Ni, unless noted) | B2 NiAl Ef (eV/atom) | a (Å) | L1₂ Ni₃Al Ef (eV/atom) | a (Å) |
 |---|---|---|---|---|
 | Lechermann, Fähnle and Sanchez, Intermetallics 13, 1096 (2005), mixed basis | −0.677 | 2.898 | −0.441 | 3.582 |
 | OQMD, VASP PAW (entries 94913 and 17890; Kirklin et al., npj Comput. Mater. 1, 15010 (2015)) | −0.669 | 2.887 | −0.439 | 3.556 |
-| L. Wang et al., Surf. Sci. 695, 121532 (2020), VASP | −0.662 | 2.894 | | |
+| L. Wang et al., Surf. Sci. 695, 121532 (2020), VASP; magnetism not stated; −1.324 eV per formula unit, halved here | −0.662 | 2.894 | | |
 | Materials Project mp-1487 and mp-2593, as compiled by Kim et al., Sci. Data 4, 170162 (2017) | −0.659 | | −0.433 | |
-| AFLOW LIB2, VASP PAW (AlNi_pv/61; AlNi_pv/ICSD_58038.AB and AlNi_pv/25; Curtarolo et al., Comput. Mater. Sci. 58, 227 (2012)) | −0.658 | 2.887 | −0.431, −0.428 | 3.560, 3.556 |
+| AFLOW LIB2, VASP PAW (AlNi_pv/61 and AlNi_pv/ICSD_58038.AB; Curtarolo et al., Comput. Mater. Sci. 58, 227 (2012)) | −0.658 | 2.887 | −0.431 | 3.560 |
 | Alexandria PBE (agm001191494 and agm001828376) | −0.653 | 2.892 | −0.428 | 3.563 |
 | H. Ruan et al., Mater. Sci. (Medžiagotyra) 23, 307 (2017), CASTEP | | | −0.451 | 3.577 |
 
