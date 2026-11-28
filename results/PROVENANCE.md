@@ -70,8 +70,8 @@ and resumed from the cache: one by the two-hour limit on the session's backgroun
 set by hand (17:55 UTC), to move it to a detached process. A stopped SCF is lost; the finished ones are kept.
 Recomputing everything from scratch is `python3 quantum/nial_pyscf_convergence.py --cache new.json`.
 
-The wall times are those of single SCFs (energies only) on 4 threads. Two of them shared the machine with other work:
-an 8-second build of the CLI at the lowest priority (14:33 UTC), and, during the L1₂ Ni₃Al SCF at 10×10×10, C++ builds
-at the lowest priority and about three minutes of the bridge's C++ tests at priority 10 (18:19 to 18:25 UTC), so that
+The wall times are those of single SCFs (energies only) on 4 threads. Two of them shared the machine with other work: an
+8-second build of the CLI at the lowest priority (14:33 UTC), and, during the L1₂ Ni₃Al SCF at 10×10×10, C++ builds at
+the lowest priority and about five minutes of the bridge's C++ tests, some at priority 10 (18:19 to 18:34 UTC), so that
 SCF's wall time is somewhat high. File edits and agents reading files, searching the web and doing arithmetic ran
 alongside many of them.

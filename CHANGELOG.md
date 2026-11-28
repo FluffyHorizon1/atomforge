@@ -45,11 +45,12 @@
 - CTest groups `lj`, `external`, `external_relax`, `external_errors` and `external_cli` (`tests/test_external.cpp`).
 
 ### Fixed
-- `ExternalPotential` waits up to 2 s, not 0.2 s, after end of file for the worker's exit, so the error message carries
-  the exit status or the signal. On one CI run, on a GitHub runner that dumps the cores of crashed processes,
-  `external_errors` failed with "worker closed its output (exited?)" and no signal. The supervisor re-raises the
-  worker's signal, and a core dump to a pipe (apport, systemd-coredump) is not stopped by its `ulimit -c 0` and can
-  hold its exit longer than 0.2 s. A new check closes the output 0.5 s before the exit, and fails with the old wait.
+- `ExternalPotential` waits up to 2 s, not 0.2 s, for the worker's exit once the socket is closed (end of file on
+  reading, a broken pipe on writing), so the error message carries the exit status or the signal. On one CI run, on a
+  GitHub runner that dumps the cores of crashed processes, `external_errors` failed with "worker closed its output
+  (exited?)" and no signal. The supervisor re-raises the worker's signal, and a core dump to a pipe (apport,
+  systemd-coredump) is not stopped by its `ulimit -c 0` and can hold its exit longer than 0.2 s. Two new checks close
+  the socket 0.5 s before the exit, before the handshake and after it, and fail with the old wait.
 - `quantum/worker.py pyscf` refuses a spin-restricted run whose electron count over the k-mesh is odd. PySCF's smeared
   KRKS computed a charged cell there without an error (fcc Al on 3×3×3 k-points: 3.037 electrons per cell and an energy
   0.36 eV per cell too high; `quantum/check_pyscf_odd_electrons.py`, `results/pyscf_odd_electron_check.txt`). The k = 3

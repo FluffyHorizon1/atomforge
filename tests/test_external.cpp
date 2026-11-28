@@ -506,14 +506,20 @@ static void test_external_errors() {
     }
     // N5: a worker killed by a signal is reported as such (the supervisor re-raises it, with a core-size limit of 0).
     expect_error("worker killed by SIGSEGV", [&] { ExternalPotential p("sh -c 'kill -SEGV $$'", {"Ar"}, with("segv")); }, "killed by signal 11", 3);
-    // End of file well before the exit, as when a host's core-dump helper holds the dying supervisor: the message must
-    // still carry the exit status. The worker is a script file, so that the command is plain and exec'd and nothing
-    // but the worker holds the socket.
+    // The socket closed well before the exit, as when a host's core-dump helper holds the dying supervisor: the message
+    // must still carry the exit status, whether the bridge notices on writing the request or on reading the reply. The
+    // worker is a script file, so that the command is plain and exec'd and nothing but the worker holds the socket.
     {
         const std::string sh = log_path("late_exit") + ".sh";
         { std::ofstream f(sh); f << "exec 0<&- 1>&-\nsleep 0.5\nexit 7\n"; }
         expect_error("output closed 0.5 s before exit", [&] { ExternalPotential p("sh " + sh, {"Ar"}, with("late_exit")); },
                      "exit status 7", 3);
+        // The same after a good handshake: the next request finds the socket closed (a broken pipe on writing).
+        { std::ofstream f(sh); f << "read line\nprintf '%s\\n' '{\"protocol\":1,\"name\":\"late\",\"masses\":[39.948]}'\n"
+                                     "exec 0<&- 1>&-\nsleep 0.5\nexit 7\n"; }
+        ExternalPotential p("sh " + sh, {"Ar"}, with("late_exit2"));
+        ::usleep(200000);
+        expect_error("socket closed 0.3 s before exit", [&] { evaluate(s, p); }, "exit status 7", 3);
         std::remove(sh.c_str());
     }
     // N3: a leading variable assignment, the usual way to set DFT thread counts
