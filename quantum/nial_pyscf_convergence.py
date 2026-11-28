@@ -78,10 +78,13 @@ SETS = {
     "6-basis": [(b, 6, 0.005, CUT) for b in (SZV, DZVP, TZVP, TZV2P)],
     "7-smearing-dzvp": [(DZVP, 8, s, CUT) for s in (0.005, 0.0025)],
 }
-# L1_2 Ni3Al (spin-polarised), same references: k-mesh, smearing and basis, as for B2 NiAl
+# L1_2 Ni3Al (spin-polarised), same references: k-mesh, smearing and basis, as for B2 NiAl. Ni3Al is a weak
+# ferromagnet in PBE; a smearing of 0.005 Ha quenches its moment and 0.0025 Ha does not, so the second set converges
+# the magnetic state: the densest mesh at 0.0025 Ha, and a smaller smearing at 8x8x8.
 SETS_NI3AL = {
     "9-ni3al": [(DZVP, k, 0.005, CUT) for k in (6, 8, 10)] + [(DZVP, 8, 0.0025, CUT)]
                + [(b, 6, 0.005, CUT) for b in (TZVP, TZV2P)],
+    "9-ni3al-magnetic": [(DZVP, 10, 0.0025, CUT), (DZVP, 8, 0.00125, CUT)],
 }
 # energy-volume scans for the relaxed lattice constants: lattice constant = experiment * scale
 EOS_SETS = {"8-eos": (DZVP, 6, 0.005, CUT), "8-eos-k8": (DZVP, 8, 0.005, CUT)}
