@@ -94,7 +94,7 @@ atomforge then throws `ExternalPotentialError` with that message, and the worker
 atomforge also closes the worker's stdin. A worker should exit when it reads `exit` or end of file. A worker that has not
 exited after 2 s is killed.
 
-Replies may carry extra fields (the `pyscf` backend adds `energy_sigma0`, the energy extrapolated to zero smearing, and `moment` when spin-polarised);
+Replies may carry extra fields (the `pyscf` backend adds `energy_sigma0`, the energy extrapolated to zero smearing);
 atomforge ignores them. `"error": null` counts as no error. atomforge writes numbers in the shortest form that reads back
 exactly (`std::to_chars`) and reads them with `std::from_chars`, so the C locale (a decimal comma, say) does not matter.
 
@@ -122,6 +122,10 @@ group of its own, so processes it started die with it) and later calls throw `ex
 running`; atomforge does not restart workers. Messages include the tail of the stderr log.
 
 ## The reference worker
+
+This section is informative: it describes one implementation, `quantum/worker.py`, not requirements on workers. Its
+options, its density-matrix reuse and its extra reply fields (`energy_sigma0`, `moment`) are properties of that worker,
+which any other worker may do differently while speaking protocol 1.
 
 ```
 python3 quantum/worker.py lj    [--epsilon 0.0104[,EPS_B,...]] [--sigma 3.40[,SIG_B,...]] [--rc 8.5] [--mass 39.948] [--reply virial|stress]
