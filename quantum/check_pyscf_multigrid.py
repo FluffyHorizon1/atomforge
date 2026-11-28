@@ -17,26 +17,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import provenance  # noqa: E402
 import worker  # noqa: E402
-
-
-def provenance():
-    """First line of the record: UTC date, the command and the atomforge commit ("with local changes" when quantum/
-    differs from it)."""
-    import datetime
-    import shlex
-    import subprocess
-    here = os.path.dirname(os.path.abspath(__file__))
-    try:
-        rev = subprocess.run(["git", "-C", here, "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
-                             check=True).stdout.strip()
-        if subprocess.run(["git", "-C", here, "diff", "--quiet", "HEAD", "--", "."]).returncode != 0:
-            rev += " with local changes in quantum/"
-    except (OSError, subprocess.CalledProcessError):
-        rev = "unknown (not a git checkout)"
-    cmd = " ".join(shlex.quote(a) for a in [os.path.basename(sys.executable), os.path.relpath(sys.argv[0])] + sys.argv[1:])
-    return "# Date: %s. Command: %s. atomforge commit %s." % (
-        datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), cmd, rev)
 
 
 def scf(cell, pos, sym, cut, multigrid, polarised, threads):
@@ -60,7 +42,7 @@ def main():
     o = ap.parse_args()
     import numpy
     import pyscf
-    print(provenance())
+    print(provenance.header())
     print("# pyscf %s, numpy %s, Python %s, %d threads, %d cores (%s)." % (
         pyscf.__version__, numpy.__version__, platform.python_version(), o.threads, os.cpu_count(), platform.processor() or "cpu"))
     print("# Free energy F in Hartree (per cell); wall time of one SCF, in seconds.")

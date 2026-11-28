@@ -37,6 +37,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import provenance  # noqa: E402
 import worker  # noqa: E402
 
 # Measured lattice constants (A): fcc Ni 3.5238 and fcc Al 4.0494 (Swanson and Tatge, NBS Circular 539, vol. 1, 1953;
@@ -229,9 +230,14 @@ def main():
     import numpy
     import pyscf
     import platform
+    print(provenance.header())
     print("# Formation energies of B2 NiAl (and L1_2 Ni3Al) with periodic DFT through quantum/worker.py pyscf:")
     print("# PBE, GTH-PBE pseudopotentials (Ni q18, Al q3), Gaussian basis sets, Fermi smearing, multigrid SCF, symmetry-reduced k-mesh.")
-    print("# pyscf %s, numpy %s, Python %s, %d threads." % (pyscf.__version__, numpy.__version__, platform.python_version(), o.threads))
+    if o.table:
+        print("# --table: every number below is read from %s (%d SCFs); nothing is computed. pyscf %s, numpy %s, Python %s here."
+              % (o.cache, len(cache), pyscf.__version__, numpy.__version__, platform.python_version()))
+    else:
+        print("# pyscf %s, numpy %s, Python %s, %d threads." % (pyscf.__version__, numpy.__version__, platform.python_version(), o.threads))
     print("# Cells: fcc Ni a = %.3f (4-atom cubic, spin-polarised), fcc Al a = %.3f (4-atom cubic), B2 NiAl a = %.3f (2 atoms),"
           % (A_NI, A_AL, A_B2))
     print("# L1_2 Ni3Al a = %.3f (4 atoms, spin-polarised); experimental lattice constants unless scanned."
