@@ -64,11 +64,12 @@ the SCF cycles and the wall time. It was filled by successive invocations of
 python3 quantum/nial_pyscf_convergence.py [--cache results/NiAl_pyscf_convergence.json] --set NAME [--set NAME ...]
 ```
 
-from 11:36 UTC on, at commits f81c45a to dee3766; the last SCF finished before the date in the first line of the `.txt`.
-The set names changed between those versions; the SCF code path is `worker.PySCF.scf` throughout. Two runs were stopped
-and resumed from the cache: one by the two-hour limit on the session's background jobs (14:05 UTC), and the L1₂ Ni₃Al
-set by hand (17:55 UTC), to move it to a detached process. A stopped SCF is lost; the finished ones are kept.
-Recomputing everything from scratch is `python3 quantum/nial_pyscf_convergence.py --cache new.json`.
+from 11:36 UTC on, at commits f81c45a to 463decd; the last SCF finished before the date in the first line of the `.txt`.
+The set names changed between those versions; the SCF code path is `worker.PySCF.scf` throughout. Three runs were
+stopped and resumed from the cache: one by the two-hour limit on the session's background jobs (14:05 UTC); the L1₂
+Ni₃Al set by hand (17:55 UTC), to move it to a detached process; and the 8×8×8 energy-volume scan by hand 1.5 minutes
+after it started (20:43 UTC), to run the ferromagnetic basis check of Ni₃Al first. A stopped SCF is lost; the finished
+ones are kept. Recomputing everything from scratch is `python3 quantum/nial_pyscf_convergence.py --cache new.json`.
 
 The wall times are those of single SCFs (energies only) on 4 threads. Two of them shared the machine with other work: an
 8-second build of the CLI at the lowest priority (14:33 UTC), and, during the L1₂ Ni₃Al SCF at 10×10×10, C++ builds at

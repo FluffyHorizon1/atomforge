@@ -6,9 +6,10 @@
 - Ni–Al through the bridge. Recorded MACE runs (`results/NiAl_mace_mpa0_relax.txt`, `results/NiAl_mace_mp0_relax.txt`,
   `results/NiAl_mace_run.txt`, `results/NiAl_mace/`; `quantum/run_nial_mace.sh`): fcc Ni, fcc Al, B2 NiAl and L1₂ Ni₃Al
   relaxed with elastic constants and phonons for two models, and a reduced `search Ni Al` with its hull. Periodic DFT
-  with PySCF (`quantum/nial_pyscf_convergence.py`, `results/NiAl_pyscf_convergence.txt` and `.json`): a convergence
-  study of the B2 NiAl formation energy over cutoff, smearing, k-points and basis, and energy–volume scans for the
-  relaxed lattice constants. The cost of one full bridge evaluation (`quantum/run_nial_pyscf_bridge_cost.sh`,
+  with PySCF (`quantum/nial_pyscf_convergence.py`, `results/NiAl_pyscf_convergence.txt` and `.json`): convergence
+  studies of the formation energies of B2 NiAl (cutoff, smearing, k-points, basis: −0.638 ± 0.008 eV/atom) and of
+  ferromagnetic L1₂ Ni₃Al (k-points, smearing, basis: −0.417 ± 0.004 eV/atom), whose best estimates and error bars
+  the script prints, and energy–volume scans at 6×6×6 and 8×8×8 for the relaxed lattice constants of Ni, Al and NiAl. The cost of one full bridge evaluation (`quantum/run_nial_pyscf_bridge_cost.sh`,
   `results/NiAl_pyscf_bridge_cost.txt`), and recorded checks of `--multigrid` and of odd electron counts
   (`quantum/check_pyscf_multigrid.py`, `quantum/check_pyscf_odd_electrons.py`). Every record is the unedited output of
   its command; the recording scripts print their date, command and commit (`quantum/provenance.py`), and
