@@ -307,10 +307,11 @@ the sum of the error terms in the table: for the cutoff and the smearing, the ch
 0.005 Ha) to the next; for the k-mesh and the basis, the change at the last step. It measures numerical convergence
 within this functional, these pseudopotentials and this family of basis sets, not their accuracy.
 
-Relaxed: energy–volume scans (DZVP, 6×6×6, five lattice constants from −2% to +2%, third-order Birch–Murnaghan fits)
-give a = 3.537 Å for Ni (B = 193 GPa), 4.038 Å for Al (77 GPa) and 2.895 Å for B2 NiAl (154 GPa). The cubic cells have
-no internal coordinates, so the minimum of E(V) is the relaxed structure. Relaxing all three changes Ef by +0.0003
-eV/atom, so the relaxed value is the same, −0.638 ± 0.008 eV/atom.
+Relaxed: energy–volume scans (DZVP, five lattice constants from −2% to +2%, third-order Birch–Murnaghan fits) give at
+8×8×8 a = 3.535 Å for Ni (B = 192 GPa), 4.038 Å for Al (78 GPa) and 2.894 Å for B2 NiAl (155 GPa); at 6×6×6 they gave
+3.537, 4.038 and 2.895 Å (193, 77 and 154 GPa), so the k-mesh moves them by at most 0.002 Å and 1.3 GPa. The cubic
+cells have no internal coordinates, so the minimum of E(V) is the relaxed structure. Relaxing all three changes Ef by
++0.0003 eV/atom on both meshes, so the relaxed value is the same, −0.638 ± 0.008 eV/atom.
 
 **L1₂ Ni₃Al.** Ni₃Al is a weak ferromagnet in spin-polarised PBE, and whether its moment forms here depends on the
 smearing: at σ = 0.005 Ha it vanishes, at 0.0025 Ha it is 0.74 μB per formula unit and at 0.00125 Ha 0.80. The best
@@ -359,8 +360,8 @@ calculations, each value read in the source:
 Both DFT values here lie inside the experimental spread, and both are less negative than the published PBE values: B2
 NiAl by 0.015 to 0.039 eV/atom (published −0.653 to −0.677), two to five times its error bar, and L1₂ Ni₃Al by 0.011 to
 0.034 (published −0.428 to −0.451), three to eight times its error bar. For B2 NiAl the structure agrees with them: relaxed
-lattice constants 3.537, 4.038 and 2.895 Å against 3.544, 4.036 and 2.898 Å in Lechermann et al., bulk moduli 193, 77
-and 154 GPa against 189, 75.5 and 155 GPa, and the moment of fcc Ni, 0.64 μB/atom (DZVP, 10×10×10), the same. The
+lattice constants 3.535, 4.038 and 2.894 Å (8×8×8) against 3.544, 4.036 and 2.898 Å in Lechermann et al., bulk moduli
+192, 78 and 155 GPa against 189, 75.5 and 155 GPa, and the moment of fcc Ni, 0.64 μB/atom (DZVP, 10×10×10), the same. The
 difference therefore lies in the method (GTH pseudopotentials and Gaussian basis sets, against PAW plane waves or a mixed
 basis), not in convergence; this study has not tracked it down further. The basis correction, three times larger for
 Ni₃Al than for B2 NiAl, points at the Gaussian basis sets as one place to look.
