@@ -273,7 +273,10 @@ Kohn–Sham DFT: PBE, GTH-PBE pseudopotentials (Ni with 18 valence electrons, Al
 Fermi smearing. The formation energy of B2 NiAl comes from three total energies at the experimental lattice constants:
 fcc Ni in its 4-atom cubic cell, spin-polarised; fcc Al in its 4-atom cubic cell; and B2 NiAl. Every SCF is the
 worker's own (`worker.PySCF.scf` with `--multigrid`), run for the energy only on the symmetry-reduced k-mesh, which the
-bridge itself does not use.
+bridge itself does not use. The multigrid integrator reproduces the standard one's energies to a few 10⁻⁶ Ha per cell
+and is 4 to 14 times faster for these orthogonal cells, but 6.5 times slower for the non-orthogonal 1-atom fcc cell,
+which is why the fcc references use their cubic cells (`quantum/check_pyscf_multigrid.py`,
+`results/pyscf_multigrid_check.txt`).
 
 | varied (the rest as in the best estimate) | values | Ef (eV/atom) | change at the last step |
 |---|---|---|---|

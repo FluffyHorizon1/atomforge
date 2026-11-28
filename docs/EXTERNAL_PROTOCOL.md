@@ -148,8 +148,9 @@ python3 quantum/worker.py --check pyscf     # exit 0 if usable here, 77 if its p
   matrix is reused, a moment that vanishes in one step is not seeded again in the next. A spin-restricted run whose electron count over the
   k-mesh is odd (fcc Al, 3 valence electrons, on 3×3×3 k-points) is answered with an `error` reply: PySCF's smeared KRKS
   would add an electron to make pairs and compute a charged cell without saying so. `--multigrid` runs the SCF with
-  PySCF's multigrid integrator, which gives the same energy; it is much faster than the standard integrator for B2 NiAl
-  and much slower for the non-orthogonal 1-atom fcc cell (`results/pyscf_multigrid_check.txt`). The forces and the
+  PySCF's multigrid integrator, whose energy matches the standard integrator's to a few 10⁻⁶ Ha per cell; it is 4 to
+  14 times faster for the orthogonal B2 NiAl and 4-atom fcc Ni cells and 6.5 times slower for the non-orthogonal 1-atom
+  fcc Ni cell (`results/pyscf_multigrid_check.txt`). The forces and the
   stress are always computed with the standard integrator. `--ke-cutoff` sets the plane-wave cutoff of the
   density grid in Hartree (default: PySCF's estimate from the basis).
 - `mace` uses a MACE foundation model through ASE, in double precision. `--model` is a name that `mace_mp` knows, which

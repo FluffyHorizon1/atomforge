@@ -11,7 +11,8 @@ per setting, all at the experimental lattice constants:
     E_f = E(NiAl)/2 - E(Ni)/8 - E(Al)/8      eV per atom
 
 The fcc elements are computed in the cubic cell, not the 1-atom primitive one, because PySCF's multigrid integrator is
-much slower in a non-orthogonal cell (results/pyscf_multigrid_check.txt). The same k-mesh "k" is therefore a denser
+much slower in a non-orthogonal cell: 6.5 times slower than the standard integrator for the 1-atom fcc Ni cell, and
+3.9 times faster for the 4-atom cubic one (results/pyscf_multigrid_check.txt). The same k-mesh "k" is therefore a denser
 sampling for the larger fcc cells than for B2 NiAl; each energy has to converge on its own.
 
 Every SCF is the worker's (worker.PySCF.scf with --multigrid), but run on the symmetry-reduced k-mesh, which the bridge

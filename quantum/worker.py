@@ -241,9 +241,10 @@ class PySCF:
         self.numint = ks._numint
         if o.multigrid:
             # The multigrid integrator builds the density and the Coulomb and exchange-correlation matrices on a
-            # hierarchy of grids. It gives the same energy as the standard integrator; it is much faster for B2 NiAl
-            # and much slower for the non-orthogonal 1-atom fcc cell (results/pyscf_multigrid_check.txt). It has no
-            # k-point gradients, so evaluate() puts the standard integrator back for the forces and the stress.
+            # hierarchy of grids. Its energy matches the standard integrator's to a few 1e-6 Ha per cell; it is 4 to 14
+            # times faster for the orthogonal B2 NiAl and 4-atom fcc Ni cells and 6.5 times slower for the
+            # non-orthogonal 1-atom fcc Ni cell (results/pyscf_multigrid_check.txt). It has no k-point gradients, so
+            # evaluate() puts the standard integrator back for the forces and the stress.
             from pyscf.pbc.dft import multigrid
             ks._numint = multigrid.MultiGridNumInt(cell)
         mf = smearing_(ks, sigma=o.smearing, method="fermi")
