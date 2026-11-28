@@ -13,10 +13,11 @@ POT="external:python3 quantum/worker.py mace --model $MODEL --threads $THREADS"
 {
   echo "# Ni-Al with MACE through the bridge. Date: $(date -u +%Y-%m-%dT%H:%MZ). atomforge commit $(git rev-parse --short HEAD)."
   echo "# The L1_2 line below is Ni3Al (three Ni, one Al); the CLI prints the element pair."
-  echo "# Host: $(nproc) cores, $(uname -sr). $(python3 --version)."
+  echo "# Host: $(nproc) cores ($(grep -m1 'model name' /proc/cpuinfo | sed 's/.*: //')), $(uname -sr). $(python3 --version)."
+  echo "# The worker log is a temporary file; its version and model-hash lines are copied at the end."
   for spec in "A1 Ni" "A1 Al" "B2 Ni Al" "L1_2 Ni Al"; do
     echo
-    echo "\$ ./build/atomforge relax $spec --fmax 0.001 --elastic --phonons --worker-hello-timeout 300 --potential \"$POT\""
+    echo "\$ ./build/atomforge relax $spec --fmax 0.001 --elastic --phonons --worker-hello-timeout 300 --worker-log $LOG --potential \"$POT\""
     # shellcheck disable=SC2086
     ./build/atomforge relax $spec --fmax 0.001 --elastic --phonons --worker-hello-timeout 300 --worker-log "$LOG" --potential "$POT"
   done

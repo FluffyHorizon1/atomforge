@@ -158,7 +158,12 @@ class PySCF:
     """Periodic Kohn-Sham DFT (PySCF), as in quantum/pyscf_dft_probe.py: GTH pseudopotentials, k-point mesh, Fermi smearing.
 
     Spin-restricted (KRKS) by default. --spin-polarised runs KUKS from an initial guess with more spin-up than spin-down
-    density; with smearing there is one Fermi level for both spins, so the moment is free to settle or to vanish."""
+    density; with smearing there is one Fermi level for both spins, so the moment is free to settle or to vanish. It needs
+    --smearing > 0: without smearing PySCF would fix N_alpha - N_beta over the whole k-mesh.
+
+    Each SCF starts from the previous density matrix when the species and their order, the spin treatment and the number
+    of k-points are unchanged (as in the steps of a relaxation); otherwise from PySCF's initial guess. A moment that has
+    vanished in one step is therefore not seeded again in the next; start a new worker for that."""
 
     def __init__(self, o):
         import pyscf
@@ -173,6 +178,8 @@ class PySCF:
             raise ValueError("pyscf: --kpts must be three positive integers, e.g. 2,2,2")
         if o.ke_cutoff is not None and not o.ke_cutoff > 0:
             raise ValueError("pyscf: --ke-cutoff must be positive (Hartree)")
+        if o.spin_polarised and not o.smearing > 0:
+            raise ValueError("pyscf: --spin-polarised needs --smearing > 0 (without smearing N_alpha - N_beta would be fixed)")
         self.name = "pyscf(%s/%s/%s,k=%s,sigma=%gHa" % (o.xc.upper(), o.basis, o.pseudo, o.kpts, o.smearing)
         if o.ke_cutoff is not None:
             self.name += ",cut=%gHa" % o.ke_cutoff
@@ -225,7 +232,7 @@ class PySCF:
         elif (cell.nelectron * nk) % 2:
             # Restricted orbitals hold electron pairs. PySCF's smeared KRKS then rounds the count up to the next pair
             # without an error: fcc Al (3 electrons) on 3x3x3 k-points is computed with 82 electrons on 27 k-points,
-            # 3.037 per cell, a charged cell with an energy about 0.3 eV too high.
+            # 3.037 per cell, a charged cell (results/pyscf_odd_electron_check.txt).
             raise RuntimeError("%d electrons per cell on %d k-points is an odd number: spin-restricted DFT would run a "
                                "charged cell. Use --spin-polarised, or a k-mesh with an even number of points"
                                % (cell.nelectron, nk))
@@ -234,16 +241,17 @@ class PySCF:
         self.numint = ks._numint
         if o.multigrid:
             # The multigrid integrator builds the density and the Coulomb and exchange-correlation matrices on a
-            # hierarchy of grids. For Ni (semi-core GTH potential, 85^3 grid points in B2 NiAl) the SCF is about 17
-            # times faster and the energy agrees with the single-grid one to 1e-9 Ha. It has no k-point gradients, so
-            # evaluate() puts the standard integrator back for the forces and the stress.
+            # hierarchy of grids. It gives the same energy as the standard integrator; it is much faster for B2 NiAl
+            # and much slower for the non-orthogonal 1-atom fcc cell (results/pyscf_multigrid_check.txt). It has no
+            # k-point gradients, so evaluate() puts the standard integrator back for the forces and the stress.
             from pyscf.pbc.dft import multigrid
             ks._numint = multigrid.MultiGridNumInt(cell)
         mf = smearing_(ks, sigma=o.smearing, method="fermi")
-        key = (tuple(symbols), bool(o.spin_polarised), tuple(int(x) for x in cell.mesh), self.kpoint_symmetry)
+        nk_dm = int(kpts.nkpts_ibz) if self.kpoint_symmetry else nk       # k-points the density matrix is stored on
+        key = (tuple(symbols), bool(o.spin_polarised), self.kpoint_symmetry, nk_dm)
         dm0 = self.dm if (self.dm is not None and key == self.last_key) else None
         if dm0 is None and o.spin_polarised:
-            dm0 = np.array(mf.get_init_guess())            # (2, nk, nao, nao), equal spins
+            dm0 = np.array(mf.get_init_guess())            # alpha and beta guesses, shape (2, nk_dm, nao, nao)
             dm0[0] *= 1.0 + o.init_polarisation
             dm0[1] *= 1.0 - o.init_polarisation
         ncyc = [0]

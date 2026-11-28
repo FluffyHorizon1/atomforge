@@ -11,18 +11,22 @@ per setting, all at the experimental lattice constants:
     E_f = E(NiAl)/2 - E(Ni)/8 - E(Al)/8      eV per atom
 
 The fcc elements are computed in the cubic cell, not the 1-atom primitive one, because PySCF's multigrid integrator is
-far slower in a non-orthogonal cell (fcc Ni, primitive cell, 2x2x2 k-points, 45^3 grid: 485 s for one SCF). The same
-k-mesh "k" is therefore a denser sampling for the larger fcc cells than for B2 NiAl; each energy has to converge on
-its own.
+much slower in a non-orthogonal cell (results/pyscf_multigrid_check.txt). The same k-mesh "k" is therefore a denser
+sampling for the larger fcc cells than for B2 NiAl; each energy has to converge on its own.
 
-The SCF is the one the bridge runs (worker.PySCF.scf with --multigrid); only the forces and the stress, which a
-fixed-geometry energy does not need, are left out. quantum/worker.py refuses a spin-restricted run whose electron count
-over the k-mesh is odd (Al has 3 valence electrons, NiAl 21), so the meshes here are even.
+Every SCF is the worker's (worker.PySCF.scf with --multigrid), but run on the symmetry-reduced k-mesh, which the bridge
+itself does not use: PySCF has no forces or stress there. The wall times here are therefore those of energies only, not
+the cost of an evaluation through the bridge (for that see quantum/run_nial_pyscf_bridge_cost.sh). quantum/worker.py
+refuses a spin-restricted run whose electron count over the k-mesh is odd (Al has 3 valence electrons, NiAl 21), so the
+meshes here are even.
 
     python3 quantum/nial_pyscf_convergence.py --cache results/NiAl_pyscf_convergence.json [--threads 4] [--set NAME ...]
 
 Every finished SCF is stored in the cache file at once, so an interrupted run continues where it stopped. The table is
-printed from the cache; --table prints it without computing anything.
+printed from the cache; --table prints it without computing anything. Each entry records the worker settings ("name"),
+the lattice constant of its cell ("a"; entries made before that field existed were all computed at the experimental
+lattice constants below, which have not changed) and the wall time ("wall"). An entry whose "a" does not match the
+cell asked for is an error, not a cache hit.
 """
 import argparse
 import json
@@ -69,10 +73,10 @@ SETS = {
 }
 # L1_2 Ni3Al (spin-polarised), same references
 SETS_NI3AL = {
-    "9-ni3al": [(DZVP, k, 0.005, CUT) for k in (6, 8, 10)] + [(TZVP, 6, 0.005, CUT)],
+    "9-ni3al": [(DZVP, k, 0.005, CUT) for k in (6, 8, 10)] + [(DZVP, 8, 0.0025, CUT), (TZVP, 6, 0.005, CUT)],
 }
 # energy-volume scans for the relaxed lattice constants: lattice constant = experiment * scale
-EOS = (DZVP, 6, 0.005, CUT)
+EOS_SETS = {"8-eos": (DZVP, 6, 0.005, CUT), "8-eos-k8": (DZVP, 8, 0.005, CUT)}
 SCALES = (0.98, 0.99, 1.0, 1.01, 1.02)
 
 
@@ -101,6 +105,9 @@ def run(system, basis, k, sigma, cut, polarised, threads, scale=1.0):
 
 def need(system, basis, k, sigma, cut, polarised, cache, path, threads, compute, scale=1.0):
     kk = key(system, basis, k, sigma, cut, polarised, scale)
+    a_want = structures(scale)[system][0][0][0]
+    if kk in cache and "a" in cache[kk] and abs(cache[kk]["a"] - a_want) > 1e-9:
+        raise ValueError("cache entry %s was computed with a = %.6f A, not %.6f A: use another --cache" % (kk, cache[kk]["a"], a_want))
     if kk not in cache and compute:
         print("# running %s" % kk, file=sys.stderr, flush=True)
         try:
@@ -162,11 +169,11 @@ def eos_fit(vols, energies):
     return v0, e0, b0, min(vols) <= v0 <= max(vols)
 
 
-def eos(cache, path, threads, compute, compounds=("NiAl",)):
+def eos(name, settings, cache, path, threads, compute, compounds=("NiAl",)):
     ev = worker.HARTREE_EV
-    basis, k, sigma, cut = EOS
-    print("\n## 8-eos: energy-volume scans (%s, k=%d, sigma=%g Ha, cut %g Ha), lattice constant = experiment x %s"
-          % (basis, k, sigma, cut, ", ".join("%g" % x for x in SCALES)))
+    basis, k, sigma, cut = settings
+    print("\n## %s: energy-volume scans (%s, k=%d, sigma=%g Ha, cut %g Ha), lattice constant = experiment x %s"
+          % (name, basis, k, sigma, cut, ", ".join("%g" % x for x in SCALES)))
     print("# Third-order Birch-Murnaghan fit of E(s->0) per cell. The cubic cells have no internal degrees of freedom,")
     print("# so the minimum is the relaxed structure.")
     print("%-6s %10s %10s %9s %13s" % ("", "a0 (A)", "a_exp (A)", "B0 (GPa)", "E0-E(a_exp)"))
@@ -201,7 +208,7 @@ def eos(cache, path, threads, compute, compounds=("NiAl",)):
 
 
 def main():
-    allsets = sorted(SETS) + sorted(SETS_NI3AL) + ["8-eos", "8-eos-ni3al"]
+    allsets = sorted(SETS) + sorted(SETS_NI3AL) + sorted(EOS_SETS) + ["8-eos-ni3al"]
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cache", default="results/NiAl_pyscf_convergence.json")
     ap.add_argument("--threads", type=int, default=4)
@@ -234,13 +241,14 @@ def main():
     if u and r and "error" not in u and "error" not in r:
         print("\n## B2 NiAl from a spin-polarised start (%s, k=%d, sigma=%g): moment %.4f muB per cell, F(unrestricted) - F(restricted) = %.2e eV per cell"
               % (basis, k, sigma, u["moment"], (u["f"] - r["f"]) * worker.HARTREE_EV))
-    if o.set is None or "8-eos" in o.set:
-        eos(cache, o.cache, o.threads, not o.table)
+    for name in sorted(EOS_SETS):
+        if o.set is None or name in o.set:
+            eos(name, EOS_SETS[name], cache, o.cache, o.threads, not o.table)
     for name in sorted(SETS_NI3AL):
         if o.set is None or name in o.set:
             table(name, SETS_NI3AL[name], cache, o.cache, o.threads, not o.table, compound="Ni3Al")
     if o.set is None or "8-eos-ni3al" in o.set:
-        eos(cache, o.cache, o.threads, not o.table, compounds=("Ni3Al",))
+        eos("8-eos-ni3al", EOS_SETS["8-eos"], cache, o.cache, o.threads, not o.table, compounds=("Ni3Al",))
 
 
 if __name__ == "__main__":
