@@ -21,7 +21,8 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 
 Options: `-DATOMFORGE_NATIVE=ON` adds `-march=native` (off by default, so binaries are portable);
 `-DATOMFORGE_BUILD_TESTS=OFF` skips the `tests/` suite (the CLI `validate` CTest entry is always registered). Tests run with `ctest --test-dir build --output-on-failure`
-(72 s for 32 entries run one at a time on the 4-core cloud box used for this README, 27 s for `ctest -LE slow`; measured before the two sub-second `eam_*` entries below were added, 34 in all; see [Testing](#testing)).
+(68 s for all 36 entries run one at a time on the 4-core cloud box used for this README, without PySCF and MACE installed, so
+that `external_pyscf` and `external_mace` are skipped; 26 s for `ctest -LE slow`; see [Testing](#testing)).
 
 Every candidate is written as **POSCAR** (VASP / Quantum ESPRESSO via ASE) and **extended XYZ** (OVITO, ASE).
 Hull structures can go straight to DFT for verification.
@@ -82,9 +83,14 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
   Cu₃Au lattice constant and, on a reduced search, that L1₂ Cu₃Au is bound and the hull is consistent. The full
   Cu–Au result above is a recorded run in `results/`, not a test.)
 * **Cu–Ag:** all formation energies positive, so immiscible, as observed (recorded run in `results/`, not a test).
-* **Ni–Al: fails.** The generic mixing rule gives formation energies near zero or positive (B2 NiAl: +0.07 eV/atom),
-  where experiment gives about −0.6 eV/atom.
-  Strongly bonding intermetallics need quantum-level (DFT) energies. That is the next rung.
+* **Ni–Al: fails with the EAM.** The generic mixing rule gives formation energies near zero or positive (B2 NiAl: +0.07
+  eV/atom), where calorimetry gives −0.685 eV/atom (−0.60 to −0.70 across methods): an error of about 0.75 eV/atom.
+  Strongly bonding intermetallics need quantum-level energies. Through the external-potential bridge the sign and the
+  size come out right. Periodic DFT (PySCF, PBE with GTH pseudopotentials), converged to the stated ±, gives B2 NiAl
+  −0.638 ± 0.008 eV/atom and L1₂ Ni₃Al −0.417 ± 0.004 eV/atom (calorimetry −0.685 and −0.428). A MACE foundation model
+  (a machine-learned potential fitted to PBE data, not DFT itself) gives B2 NiAl −0.66 eV/atom and L1₂ Ni₃Al −0.43
+  eV/atom, both on the hull and stable in every screen. See [Ni–Al through the bridge](#nial-through-the-bridge) for the
+  runs and their limits.
   The failure is pinned, not hidden: `eam_nial` asserts the current known-bad numbers (and fails if they change), and
   [docs/EAM_LIMITATIONS.md](docs/EAM_LIMITATIONS.md) lists it with the other EAM limitations and the QPU-stack materials the
   EAM cannot treat at all (no O, N, Si or Nb parameters).
@@ -107,19 +113,21 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
 | `lj` [unit, derivatives] | native Lennard-Jones forces and virial vs finite differences; dimer minimum at 2^(1/6) σ |
 | `external` [unit, external] | `ExternalPotential` with the `lj` worker vs the native LJ: energy, forces, virial to 1e-9 (rattled, triclinic, unwrapped, two species) |
 | `external_relax` [physics, external] | FIRE with full cell through the bridge: same steps, energy and volume as the native run; residual force and stress |
-| `external_errors` [unit, external] | missing worker, early exit, handshake timeout, wrong protocol, crash, hang, NaN, wrong shape, bad JSON, wrong id, worker-side error, stderr log |
+| `external_errors` [unit, external] | missing worker, early exit, handshake timeout, wrong protocol, crash, hang, NaN, wrong shape, bad JSON, wrong id, worker-side error, stderr log, a worker killed by a signal, an exit status that comes 0.5 s after the socket closes (on reading and on writing) |
 | `external_cli` [cli, external] | `atomforge relax --potential external:...` end to end against `--potential lj`, a reduced `search` through the worker (report names the backend, has `screen.phonons`), and the error exits |
 | `external_json` [unit, external] | the protocol's JSON reader and number formatting (no python3 needed) |
 | `external_locale` [unit, external] | JSON numbers and a whole handshake under a de_DE decimal-comma locale, generated with `localedef` into a temporary `LOCPATH`; skipped if that is not possible |
 | `external_cli_args` [cli, external] | `relax` argument and failure exit codes: 1 for usage and argument errors (including a bad `--potential`), 2 for failures while running (no python3 needed) |
 | `external_search` [physics, external, slow] | `binary_search` through the `lj` worker reproduces the native LJ search exactly; `report.json` names the backend and carries `screen.phonons`; full reduced pipeline (MC included) on the native LJ |
+| `external_pyscf` [physics, external, pyscf, slow] | periodic DFT through the bridge (PBE, gth-szv). On the 1-atom cell of fcc Al at 2×2×2 k-points: the regression energy, the isotropic virial against a finite strain of ±0.2% (agreement within 1%), a hydrostatic FIRE relaxation driven by the DFT stress, the spin-polarised path against the restricted one, and the refusal of an odd electron count, answered twice. On a 2-atom Al cell at the Γ point: one force and the shear virial W_xy against finite differences, and `--multigrid` against the standard integrator. About 6 minutes on 2 threads |
+| `external_mace` [physics, external, mace, slow] | a MACE model through the bridge: forces and virial against finite differences on rattled, sheared B2 NiAl; lattice constants of Ni, Al and NiAl; B2 NiAl formation energy between −0.85 and −0.5 eV/atom |
 | `phonons` [physics, phonons] | fcc Cu (EAM) stable, acoustic modes 0 at Γ, X-point frequencies vs experiment, supercell convergence; bcc Cu imaginary at N |
 | `phonons_basis` [unit, phonons] | 4-atom cubic fcc vs 1-atom primitive at q + G; L1₂ Cu₃Au (unequal masses) vs its doubled cell with a reordered basis |
 | `phonons_asr` [unit, phonons] | the sum-rule violation before correction: 1e-13 for the EAM, the finite-difference value for a synthetic egg box |
 | `phonons_search` [physics, phonons, slow] | every screen verdict with phonons on synthetic candidates; a reduced Cu–Au search reaches `STABLE (... + dynamically stable)` |
 | `phonons_lj` [unit, phonons] | Lennard-Jones fcc phonons vs the analytic dispersion (commensurate and interpolated q); force constants through the bridge equal the native ones |
 | `md_invariance` [physics, symmetry] | `run_md` averages and final positions unchanged when the start structure's atoms are shifted by lattice vectors (including shifts that make `run_md` wrap) |
-| `eam_nial` [physics, eam] | the Ni–Al known failure, pinned: B2 NiAl Ef = +0.0676 eV/atom (experiment about −0.6), B2 above L1₁/L1₀, no prototype bound by more than 50 meV, and `results/NiAl/report.json` equal to a fresh computation. Fails, saying what to update, if the failure changes in either direction |
+| `eam_nial` [physics, eam] | the Ni–Al known failure, pinned: B2 NiAl Ef = +0.0676 eV/atom (calorimetry −0.685), B2 above L1₁/L1₀, no prototype bound by more than 50 meV, and `results/NiAl/report.json` equal to a fresh computation. Fails, saying what to update, if the failure changes in either direction |
 | `eam_scope` [unit, eam] | the Zhou04 table is the 17 metals; O, N, Si and Nb have no parameters and `ZhouEAM` / `binary_search` refuse them, so AlOx, Ta/Nb oxides, TiN and Si cannot be set up |
 | `structure_misc` [unit] | composition, fraction and supercell bookkeeping; errors for unknown elements, prototypes and parent lattices |
 | `io` [unit] | writers throw `cannot write` on unwritable paths; POSCAR, extended XYZ and `report.json` writers checked against the in-memory structure, `report.json` parsed as strict JSON (escaping, empty and real search results) |
@@ -127,14 +135,24 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
 
 It does not cover the Monte Carlo ordering search beyond the reduced hull and CLI runs, or MD thermodynamics beyond the
 shift-invariance check.
-The `external*` groups need `python3` and are reported as skipped (exit 77) without it; they do not run the `pyscf` or
-`mace` backends.
+The `external*` groups need `python3` and are reported as skipped (exit 77) without it. `external_pyscf` is also skipped
+without the `pyscf` module, and `external_mace` without `mace-torch` or without a model file named by
+`ATOMFORGE_MACE_MODEL`. CI runs these two in jobs of their own (`pyscf backend`, `mace backend`), which install the
+packages (`pip install pyscf==2.15.1`; torch 2.15.0 CPU, `mace-torch==0.3.17` and `ase==3.30.0`), fetch `mace-mpa-0-medium.model` from
+the ACEsuit GitHub release, verify its SHA-256, cache it, and fail if the test is skipped.
 
 ## Toward the quantum level
 
-`quantum/pyscf_dft_probe.py` runs periodic Kohn–Sham DFT (PBE, GTH pseudopotentials, k-points) with PySCF.
-It returns energy, analytic forces and the stress tensor, which is everything the FIRE relaxer needs.
-On a 2-core cloud box, fcc Al with 27 k-points took about 60 s per evaluation (`results/pyscf_probe_log.txt`).
+`quantum/pyscf_dft_probe.py` runs periodic Kohn–Sham DFT (PBE, GTH pseudopotentials, k-points) with PySCF. It returns
+energy, analytic forces and the stress tensor, which is everything the FIRE relaxer needs. On a 2-core cloud box, fcc Al
+with 27 k-points took about 60 s per evaluation (`results/pyscf_probe_log.txt`; that run is spin-restricted with an odd
+number of electrons over the k-mesh, so its energy is that of a charged cell, but its timing stands). For Ni–Al this
+rung has now been climbed through the bridge: converged PBE gives the formation energies of B2 NiAl and L1₂ Ni₃Al as
+−0.638 ± 0.008 and −0.417 ± 0.004 eV/atom, where calorimetry gives −0.685 and −0.428 and the EAM +0.07 for NiAl, and a
+MACE foundation model gives formation energies, elastic constants, phonons and a hull of the right sign and size ([Ni–Al
+through the bridge](#nial-through-the-bridge)). Still out of reach on a 4-core machine is a relaxation or a search with
+DFT forces and stress at converged settings: one such evaluation of B2 NiAl would take an estimated 5 to 10 hours or
+more.
 
 ### External potentials (the DFT bridge)
 
@@ -149,8 +167,8 @@ wrong shape or a NaN raises `ExternalPotentialError` with the end of that log; i
 | backend | what it is | needs |
 |---------|------------|-------|
 | `lj` | the truncated-and-shifted Lennard-Jones of `include/atomforge/lj.hpp`, pure Python with periodic images | python3 |
-| `pyscf` | periodic Kohn–Sham DFT with the probe's settings; analytic forces and stress | numpy, pyscf |
-| `mace` | the MACE foundation model through ASE | numpy, ase, mace-torch |
+| `pyscf` | periodic Kohn–Sham DFT with the probe's settings; analytic forces and stress; `--spin-polarised`, `--multigrid`, `--ke-cutoff` | numpy, pyscf |
+| `mace` | a MACE foundation model through ASE (`--model` name or file); a machine-learned potential, not DFT | numpy, ase, mace-torch |
 
 From the command line:
 
@@ -165,8 +183,11 @@ From the command line:
 Both LJ runs above give E = -0.07762 eV/atom and V = 36.5108 Å³/atom in 33 FIRE steps (34 worker calls). For external
 potentials the elastic tensor is off by default (`--elastic` turns it on), because it costs at least 24 more evaluations (12 strained cells, each with an internal relaxation; 24 for fcc Ar with the `lj` worker).
 `--worker-timeout S` bounds each evaluation (default 3600 s; `inf` for none). `--worker-hello-timeout S` bounds the
-start-up and handshake (default 60 s; MACE downloads its model then). The `pyscf` backend is spin-restricted, so Fe, Co and
-Ni come out non-magnetic. `relax` exits with 0 on success, 1 on usage and argument errors (unknown option or prototype, bad
+start-up and handshake (default 60 s; MACE downloads its model then; `relax` only). The `pyscf` backend is spin-restricted
+unless `--spin-polarised` is given, so Fe, Co and Ni come out non-magnetic by default. With `--spin-polarised` the
+smearing width matters as well: in the recorded study (gth-szv-molopt-sr, 4×4×4 k-points) fcc Ni has 0.63 μB per atom at
+`--smearing 0.005` and no moment at the default 0.01 Ha, so magnetic Ni needs 0.005 Ha or less
+(`results/NiAl_pyscf_convergence.txt`, set 2-smearing). `relax` exits with 0 on success, 1 on usage and argument errors (unknown option or prototype, bad
 value, extra arguments), and 2 on failures while running (unsupported element, a worker that fails), as `search` does.
 
 In the tests, the bridge with the `lj` worker reproduces the native LJ energy, forces and virial to better than 1e-9 (the
@@ -178,7 +199,196 @@ gth-szv, 2×2×2 k-points, log in `results/pyscf_bridge_fd_log.txt`): the trace 
 -0.6367 eV by finite strain, and a force on a displaced atom -0.11778 eV/Å analytic and -0.11777 eV/Å by finite
 displacement. With Fermi smearing the worker returns the free energy E - σS, because that is what PySCF's forces and
 stress are derivatives of; returning E instead put the virial off by a factor of 1.9. One evaluation took 26 s for the
-1-atom cell and 131 s for the 4-atom cell on 2 threads. The CI tests do not install PySCF or MACE.
+1-atom cell and 131 s for the 4-atom cell on 2 threads. CI runs both optional backends in jobs of their own (see
+[Testing](#testing)).
+
+### Ni–Al through the bridge
+
+Two different things were run through `ExternalPotential` for Ni–Al, and they must not be confused. **MACE** is a
+machine-learned interatomic potential trained on PBE calculations; it is cheap enough for relaxations, phonons and a
+search, and its numbers are predictions of a fitted model. **PySCF** is the DFT calculation itself (PBE, GTH
+pseudopotentials); its numbers carry the approximations of the functional, the pseudopotentials and the basis set, and
+mean something only once the basis, the k-points, the cutoff and the smearing are converged.
+
+**MACE** (`quantum/run_nial_mace.sh`; records `results/NiAl_mace_mpa0_relax.txt` and `results/NiAl_mace_mp0_relax.txt`;
+mace-torch 0.3.17, torch 2.15.0+cu132 run on the CPU, ASE 3.30.0, 4 threads, 2026-11-28). Each line is
+`atomforge relax <prototype> ... --fmax 0.001 --elastic --phonons --worker-hello-timeout 300 --worker-log LOG --potential external:"python3 quantum/worker.py mace --model FILE --threads 4"`.
+The two models are `mace-mpa-0-medium.model` (SHA-256 `75428afe…4fb638`) and MACE-MP-0 medium,
+`2023-12-03-mace-128-L1_epoch-199.model` (SHA-256 `01bfe221…d35845`), both from the ACEsuit `mace-mp` GitHub releases; the
+full hashes are in the records.
+
+| | mace-mpa-0 | MACE-MP-0 | PBE, published | experiment |
+|---|---|---|---|---|
+| fcc Ni, a (Å) | 3.521 | 3.510 | 3.544 | 3.524 |
+| fcc Al, a (Å) | 4.039 | 4.061 | 4.036 | 4.050 |
+| B2 NiAl, a (Å) | 2.885 | 2.883 | 2.898 | 2.887 |
+| L1₂ Ni₃Al, a (Å) | 3.561 | 3.556 | 3.582 | 3.572 |
+| B2 NiAl, formation energy (eV/atom) | −0.659 | −0.692 | −0.677 | −0.685 (−0.60 to −0.70) |
+| L1₂ Ni₃Al, formation energy (eV/atom) | −0.426 | −0.476 | −0.441 | −0.428 (−0.39 to −0.42) |
+| reference energies Ni, Al (eV/atom) | −5.787, −3.740 | −5.732, −3.728 | | |
+
+The published PBE values are from Lechermann, Fähnle and Sanchez, Intermetallics 13, 1096 (2005) (arXiv:cond-mat/0410285,
+tables 1 and 2: mixed-basis pseudopotential calculations; fcc Ni and L1₂ Ni₃Al ferromagnetic). The experimental formation energies are
+enthalpies of formation measured by aluminium-solution calorimetry at 298–300 K: B2 AlNi −66.1 ± 1.3 and L1₂ AlNi₃
+−41.3 ± 1.3 kJ/mol of atoms (direct-reaction calorimetry: −65.7 ± 1.1 and −39.4 ± 0.6). They are taken from tables 7.1.2,
+7.1.3, 7.3.2 and 7.3.3 of K. Rzyman, Z. Moser and J.-C. Gachon, "Calorimetric studies of the intermetallic compounds from
+Al-Ti and Al-Ni systems", monograph chapter, pp. 93–146, read as the PDF in the RCIN repository of the Polish Academy of
+Sciences (https://rcin.org.pl/ippt/Content/67610/PDF/WA727_25873_55602_Rzyman-Calorimetric.pdf; the enclosing volume
+could not be confirmed from the PDF; its newest references are from 2004). The AlNi₃ solution values, −41.3 to −42.3
+kJ/mol between 300 and 1123 K, were first published by Rzyman et al., J. Phase Equilibria 17, 173 (1996). The earlier
+measurements the chapter tabulates (tables 7.1.4 and 7.3.4) span −58.3 to −67.4 kJ/mol of atoms for AlNi and −37.6 to
+−40.6 for AlNi₃, the ranges in brackets above; that spread across methods, not the ± of one method, is the experimental
+uncertainty. The measured lattice constants are those of `atomforge validate` for Ni and Al (3.5238 and 4.0494 Å in
+Swanson and Tatge, NBS Circular 539, vol. 1, 1953), 2.887 Å for B2 NiAl at 50 at.% Ni (A. Taylor and N. J. Doyle,
+J. Appl. Cryst. 5, 201 (1972)) and 3.572 Å for stoichiometric L1₂ Ni₃Al at room temperature (I. Halevy et al., "High
+pressure study and electronic structure of NiAl and Ni₃Al compounds", Joint 20th AIRAPT–43rd EHPRG Conference, Karlsruhe,
+2005, paper T12-O070, X-ray diffraction with Rietveld refinement, 3.572(5) Å, and 2.887(5) Å for NiAl; S. V. Raju et
+al., J. Appl. Phys. 129, 225101 (2021), 3.572 ± 0.01 Å). Room-temperature enthalpies are compared here with 0 K energies without zero-point motion,
+and room-temperature lattice constants with static 0 K ones. The two models differ by 0.03 eV/atom for NiAl and 0.05 eV/atom for Ni₃Al. mace-mpa-0 lies within
+0.03 eV/atom of both the published PBE values and the calorimetric ones; MACE-MP-0 lies within 0.04 eV/atom of the PBE
+values, and its Ni₃Al is 0.05 eV/atom more negative than the calorimetric value. These four phases are standard Materials
+Project entries, and both models were trained on Materials Project PBE calculations (MPtrj; mace-mpa-0 also on the
+Alexandria data), so they have very likely seen these structures; mace-mpa-0's −0.659 eV/atom for NiAl is the Materials
+Project value (table below). The agreement checks the fit, not a prediction for unseen phases, where the error can be
+larger. With that caveat, the spread of about 0.05 eV/atom is the error bar on
+these MACE numbers; the Zhou04 EAM is off by about 0.75 eV/atom.
+
+All four phases are Born-stable and have no imaginary phonon on the commensurate grid with both models (mace-mpa-0, in GPa:
+Ni C11 = 290, C12 = 178, C44 = 136; Al 115, 65, 29; NiAl 214, 149, 117; Ni₃Al 199, 136, 124; phonons on 3×3×3 supercells
+of the 4-atom cells and 4×4×4 of the B2 cell, highest mode 8.0, 7.9, 10.4 and 9.3 THz). The four relaxations with elastic
+constants and phonons take about 2 minutes per model.
+
+The search (`results/NiAl_mace_run.txt`, `results/NiAl_mace/`; the full command line in `results/PROVENANCE.md`):
+
+```bash
+./build/atomforge search Ni Al --out results/NiAl_mace --no-ss --no-mc --md-steps 300 --phonons \
+    --worker-log nial_mace_search.log \
+    --potential external:"python3 quantum/worker.py mace --model mace-mpa-0-medium.model --threads 4"
+```
+
+It made 1540 worker evaluations in 24 minutes, an upper bound: two short PySCF tests ran alongside it for about 4 of
+them. The hull has L1₂ Ni₃Al (−426 meV/atom) and NiAl (−659 meV/atom), both
+`STABLE (on hull, mechanically + thermally + dynamically stable)`. Its limits: it is reduced to the ordered prototypes
+(an attempt that also relaxed the 27 solid solutions on 48-site cells was stopped unfinished, and the Monte Carlo stage
+would need about 4e5 evaluations); the MD screen is 300 steps; the L1₀ prototype relaxes into B2 (c/a → 1/√2, the bcc
+value, same energy), so the hull point is listed as `L1_0 NiAl`; and the prototype list has none of the other known Ni–Al
+phases (Ni₅Al₃, Ni₂Al₃, NiAl₃), so the hull says nothing about their compositions.
+
+**PySCF** (`quantum/nial_pyscf_convergence.py`; tables and best estimates in `results/NiAl_pyscf_convergence.txt`, every
+SCF with its settings and wall time in `results/NiAl_pyscf_convergence.json`, how the cache was filled in
+`results/PROVENANCE.md`; PySCF 2.15.1, 4 threads, 2026-11-28). This is periodic Kohn–Sham DFT: PBE, GTH-PBE
+pseudopotentials (Ni with 18 valence electrons, Al with 3), MOLOPT Gaussian basis sets and Fermi smearing. Each
+formation energy comes from total energies at the experimental lattice constants: fcc Ni in its 4-atom cubic cell,
+spin-polarised; fcc Al in its 4-atom cubic cell; B2 NiAl; and L1₂ Ni₃Al in its 4-atom cubic cell, spin-polarised. Every
+SCF is the
+worker's own (`worker.PySCF.scf` with `--multigrid`), run for the energy only on the symmetry-reduced k-mesh, which the
+bridge itself does not use. The multigrid integrator reproduces the standard one's energies to a few 10⁻⁶ Ha per cell
+and is 4 to 14 times faster for these orthogonal cells, but 6.5 times slower for the non-orthogonal 1-atom fcc cell,
+which is why the fcc references use their cubic cells (`quantum/check_pyscf_multigrid.py`,
+`results/pyscf_multigrid_check.txt`). In the two tables below, the error terms in the last column are computed from the
+unrounded energies of the record.
+
+**B2 NiAl.**
+
+| varied (the rest as in the best estimate) | values | Ef (eV/atom) | error term |
+|---|---|---|---|
+| density cutoff (SZV, 2×2×2) | 200, 400, 800 Ha, PySCF's default | −1.6417, −1.6236, −1.6235, −1.6235 | 0.1 meV (400 → 800 Ha) |
+| smearing σ (DZVP, 8×8×8) | 0.005, 0.0025 Ha | −0.6410, −0.6402 | 0.9 meV |
+| k-mesh (DZVP) | 2³, 4³, 6³, 8³, 10³ | −0.9599, −0.6745, −0.6184, −0.6410, −0.6465 | 5.4 meV |
+| basis (6×6×6) | SZV, DZVP, TZVP, TZV2P | −1.0367, −0.6184, −0.6087, −0.6102 | 1.6 meV |
+
+Ef here is built from E0 = (E + F)/2 of each total energy, PySCF's zero-smearing estimate. The free energies F
+themselves give values up to 0.02 eV/atom higher at σ = 0.005 Ha (the record lists both), and the σ = 0.0025 Ha row
+shows that E0 no longer depends on σ. The best estimate combines DZVP at 10×10×10 with the basis correction TZV2P − DZVP
+at 6×6×6, +0.008 eV/atom (TZVP − DZVP is +0.010 eV/atom at 4³, 6³ and 8³ alike):
+
+**B2 NiAl, PBE with GTH pseudopotentials: Ef = −0.638 ± 0.008 eV/atom** at the experimental lattice constants. The ± is
+the sum of the error terms in the table: for the cutoff and the smearing, the change from the value used (400 Ha,
+0.005 Ha) to the next; for the k-mesh and the basis, the change at the last step. It measures numerical convergence
+within this functional, these pseudopotentials and this family of basis sets, not their accuracy.
+
+Relaxed: energy–volume scans (DZVP, five lattice constants from −2% to +2%, third-order Birch–Murnaghan fits) give at
+8×8×8 a = 3.535 Å for Ni (B = 192 GPa), 4.038 Å for Al (78 GPa) and 2.894 Å for B2 NiAl (155 GPa); at 6×6×6 they gave
+3.537, 4.038 and 2.895 Å (193, 77 and 154 GPa), so the k-mesh moves them by at most 0.002 Å and 1.3 GPa. The cubic
+cells have no internal coordinates, so the minimum of E(V) is the relaxed structure. Relaxing all three changes Ef by
++0.0003 eV/atom on both meshes, so the relaxed value is the same, −0.638 ± 0.008 eV/atom.
+
+**L1₂ Ni₃Al.** Ni₃Al is a weak ferromagnet in spin-polarised PBE, and whether its moment forms here depends on the
+smearing: at σ = 0.005 Ha it vanishes, at 0.0025 Ha it is 0.74 μB per formula unit and at 0.00125 Ha 0.80. The best
+estimate therefore rests on the magnetic state, at 0.0025 Ha.
+
+| varied (the rest as in the best estimate) | values | Ef (eV/atom) | error term |
+|---|---|---|---|
+| k-mesh (DZVP, 0.0025 Ha, ferromagnetic) | 8³, 10³ | −0.4386, −0.4398 | 1.2 meV |
+| smearing σ (DZVP, 8×8×8) | 0.005 (no moment), 0.0025, 0.00125 Ha | −0.4341, −0.4386, −0.4394 | 0.7 meV |
+| basis (6×6×6, 0.005 Ha, no moment) | DZVP, TZVP, TZV2P | −0.4295, −0.4048, −0.4068 | 1.9 meV |
+| basis (8×8×8, 0.0025 Ha, ferromagnetic) | DZVP, TZV2P | −0.4386, −0.4163 | |
+| k-mesh (DZVP, 0.005 Ha, no moment) | 6³, 8³, 10³ | −0.4295, −0.4341, −0.4355 | |
+| density cutoff | as for B2 NiAl | | 0.1 meV |
+
+The best estimate combines DZVP at 10×10×10 and 0.0025 Ha with the basis correction TZV2P − DZVP in the magnetic state
+at 8×8×8, +0.022 eV/atom. Without the moment, at 6×6×6 and 0.005 Ha, the correction is the same, +0.023; for B2 NiAl
+it was +0.008. TZVP was not run in the magnetic state, so the basis error term is the last basis step without the
+moment, and the cutoff term is that of B2 NiAl, the only phase whose cutoff was varied:
+
+**L1₂ Ni₃Al, PBE with GTH pseudopotentials, ferromagnetic: Ef = −0.417 ± 0.004 eV/atom** at the experimental lattice
+constant, with the ± built as for B2 NiAl. The lattice constant of Ni₃Al was not scanned.
+
+The moment and its energy agree with published spin-polarised PBE. All-electron PBE at a = 3.568 Å gives 0.77 μB per
+formula unit and a magnetic energy, E(non-magnetic) − E(ferromagnetic), of 22 meV per formula unit, 5.5 meV/atom
+(F. Tran et al., Phys. Rev. B 102, 024407 (2020), tables III and IV). OQMD (entry 17890, 0.174 μB/atom), the Materials
+Project (mp-2593) and Alexandria (agm001828376) give 0.70 to 0.74 μB per formula unit. Here, going from 0.005 to
+0.0025 Ha at 8×8×8 turns the moment on and lowers Ef from −0.4341 to −0.4386 eV/atom. Measured, Ni₃Al has 0.23 μB per
+formula unit and orders below 41 K (A. Aguayo, I. I. Mazin and D. J. Singh, Phys. Rev. Lett. 92, 147201 (2004), citing
+F. R. de Boer et al., J. Appl. Phys. 40, 1049 (1969)): PBE puts the moment about three times too high, and the moment
+changes Ef by a few meV/atom.
+
+Comparison. Calorimetry gives −0.685 eV/atom for B2 NiAl (−0.60 to −0.70 across methods) and −0.428 for L1₂ Ni₃Al
+(−0.39 to −0.42); MACE, a fitted model, gives −0.659 and −0.426 (mpa-0), −0.692 and −0.476 (MP-0). Published PBE
+calculations, each value read in the source:
+
+| PBE source (spin-polarised, ferromagnetic fcc Ni, unless noted) | B2 NiAl Ef (eV/atom) | a (Å) | L1₂ Ni₃Al Ef (eV/atom) | a (Å) |
+|---|---|---|---|---|
+| Lechermann, Fähnle and Sanchez, Intermetallics 13, 1096 (2005), mixed basis | −0.677 | 2.898 | −0.441 | 3.582 |
+| OQMD, VASP PAW (entries 94913 and 17890; Kirklin et al., npj Comput. Mater. 1, 15010 (2015)) | −0.669 | 2.887 | −0.439 | 3.556 |
+| L. Wang et al., Surf. Sci. 695, 121532 (2020), VASP; magnetism not stated; −1.324 eV per formula unit, halved here | −0.662 | 2.894 | | |
+| Materials Project mp-1487 and mp-2593, as compiled by Kim et al., Sci. Data 4, 170162 (2017) | −0.659 | | −0.433 | |
+| AFLOW LIB2, VASP PAW (AlNi_pv/61 and AlNi_pv/ICSD_58038.AB; Curtarolo et al., Comput. Mater. Sci. 58, 227 (2012)) | −0.658 | 2.887 | −0.431 | 3.560 |
+| Alexandria PBE (agm001191494 and agm001828376) | −0.653 | 2.892 | −0.428 | 3.563 |
+| H. Ruan et al., Mater. Sci. (Medžiagotyra) 23, 307 (2017), CASTEP | | | −0.451 | 3.577 |
+
+Both DFT values here lie inside the experimental spread, and both are less negative than the published PBE values: B2
+NiAl by 0.015 to 0.039 eV/atom (published −0.653 to −0.677), two to five times its error bar, and L1₂ Ni₃Al by 0.011 to
+0.034 (published −0.428 to −0.451), three to eight times its error bar. For B2 NiAl the structure agrees with them: relaxed
+lattice constants 3.535, 4.038 and 2.894 Å (8×8×8) against 3.544, 4.036 and 2.898 Å in Lechermann et al., bulk moduli
+192, 78 and 155 GPa against 189, 75.5 and 155 GPa, and the moment of fcc Ni, 0.64 μB/atom (DZVP, 10×10×10), the same. The
+difference therefore lies in the method (GTH pseudopotentials and Gaussian basis sets, against PAW plane waves or a mixed
+basis), not in convergence; this study has not tracked it down further. The basis correction, three times larger for
+Ni₃Al than for B2 NiAl, points at the Gaussian basis sets as one place to look.
+
+Also learned on the way:
+- A minimal basis is qualitatively wrong: SZV gives −1.05 eV/atom at 10×10×10, 0.4 eV/atom too negative, with a
+  converged k-mesh.
+- The smearing must be small enough for the Ni reference to stay magnetic. At σ = 0.01 Ha the moment of fcc Ni vanishes
+  (SZV, 4×4×4) and Ef moves by 6 meV/atom; at 0.005 Ha it is 0.63 μB/atom there, and 0.64 μB/atom at the settings of
+  the best estimate.
+- B2 NiAl started spin-polarised ends with no moment and the same energy, to 2×10⁻⁷ eV per cell.
+- Ni₃Al needs a smaller smearing than its Ni reference: its moment is gone at 0.005 Ha, where fcc Ni keeps
+  0.64 μB/atom, and forms at 0.0025 Ha.
+- DZVP makes the compounds too stable against the elements: TZV2P raises Ef by 0.008 eV/atom for B2 NiAl and by 0.022
+  for Ni₃Al.
+
+Cost. Energies only, on 4 threads, at the settings of the best estimates (DZVP, 10×10×10): one SCF of fcc Ni took
+1883 s, of fcc Al 343 s and of B2 NiAl 210 s at 0.005 Ha, and of L1₂ Ni₃Al 1225 s at 0.0025 Ha. A relaxation through the bridge needs forces and stress as well, which PySCF
+computes on the full k-mesh: one evaluation of B2 NiAl took 131 s with SZV at 2×2×2 (8 k-points: SCF 12 s, forces 67 s,
+stress 53 s), 731 s with SZV at 4×4×4 (64 k-points: 24, 420 and 287 s) and 320 s with DZVP at 2×2×2 (31, 154 and 135 s)
+(`quantum/run_nial_pyscf_bridge_cost.sh`, `results/NiAl_pyscf_bridge_cost.txt`). The free energies of these runs equal
+those of the energy-only study at the same settings. Forces and stress grew 5.9-fold for 8 times the k-points; carried
+from DZVP at 2×2×2 to the 1000 k-points of 10×10×10, that gives about 5 hours for the forces and stress of one evaluation,
+10 hours if the growth were linear, and the SCF on the full mesh adds to that. A FIRE relaxation from the experimental lattice constant needs 10 to 30 evaluations (MACE needed 31 at `--fmax
+0.001`), so B2 NiAl alone would take 2 to 12 days on these 4 cores, 200 to 1200 core-hours, and the spin-polarised 4-atom
+Ni cell more. That is not affordable here, which is why the relaxed lattice constants come from energy-only scans. The CI
+test `external_pyscf` exercises a DFT relaxation through the bridge on a small cell.
 
 ### The whole search through any potential
 

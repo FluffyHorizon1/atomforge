@@ -123,10 +123,16 @@ running`; atomforge does not restart workers. Messages include the tail of the s
 
 ## The reference worker
 
+This section is informative: it describes one implementation, `quantum/worker.py`, not requirements on workers. Its
+options, its density-matrix reuse and its extra reply fields (`energy_sigma0`, `moment`) are properties of that worker,
+which any other worker may do differently while speaking protocol 1.
+
 ```
 python3 quantum/worker.py lj    [--epsilon 0.0104[,EPS_B,...]] [--sigma 3.40[,SIG_B,...]] [--rc 8.5] [--mass 39.948] [--reply virial|stress]
 python3 quantum/worker.py pyscf [--basis gth-szv] [--pseudo gth-pbe] [--xc pbe] [--kpts 2,2,2] [--smearing 0.01] [--threads N]
-python3 quantum/worker.py mace  [--model medium] [--device cpu]
+                                [--conv-tol 1e-9] [--max-cycle 100] [--ke-cutoff HA] [--multigrid]
+                                [--spin-polarised [--init-polarisation 0.2]]
+python3 quantum/worker.py mace  [--model medium|FILE] [--device cpu] [--threads N]
 python3 quantum/worker.py --check pyscf     # exit 0 if usable here, 77 if its packages are missing
 ```
 
@@ -136,11 +142,28 @@ python3 quantum/worker.py --check pyscf     # exit 0 if usable here, 77 if its p
   The backend exists to test the bridge. Several options make it misbehave on purpose for the error-path tests:
   `--fault crash|hang|nan|shape|garbage|badid|error|errnull|spawn-exit`, `--noisy` (prints to stdout) and `--pid-file`.
 - `pyscf` runs periodic Kohn–Sham DFT with the settings of `quantum/pyscf_dft_probe.py` (GTH pseudopotentials, k-point
-  mesh, Fermi smearing in Hartree), returns the free energy with its analytic forces and stress, and reuses the previous density matrix as
-  the initial guess when the atoms are the same species in the same order.
-  It is spin-restricted (KRKS): magnetic elements such as Fe, Co and Ni are computed non-magnetic.
-- `mace` uses the MACE foundation model through ASE, in double precision. The model is downloaded on first use, inside
-  the handshake, so the first start can need more than the default 60 s handshake timeout (`--worker-hello-timeout S`).
+  mesh, Fermi smearing in Hartree) and returns the free energy with its analytic forces and stress. Each SCF starts from
+  the previous density matrix when the species and their order, the spin treatment and the number of k-points are
+  unchanged, as in the steps of a relaxation.
+  It is spin-restricted (KRKS) by default: magnetic elements such as Fe, Co and Ni are then computed non-magnetic.
+  `--spin-polarised` runs unrestricted (KUKS) from an initial guess with 60% of the density spin-up
+  (`--init-polarisation 0.2`); with smearing there is one Fermi level for both spins, so the moment settles freely, and
+  the reply carries it as the extra field `moment` (μB per cell). It needs `--smearing` > 0, and the width decides
+  whether a moment survives: fcc Ni (gth-szv-molopt-sr, 4×4×4 k-points) keeps 0.63 μB per atom at `--smearing 0.005`
+  and has none at the default 0.01 (`results/NiAl_pyscf_convergence.txt`), so magnetic Ni needs 0.005 Ha or less. Because the previous density
+  matrix is reused, a moment that vanishes in one step is not seeded again in the next. A spin-restricted run whose electron count over the
+  k-mesh is odd (fcc Al, 3 valence electrons, on 3×3×3 k-points) is answered with an `error` reply: PySCF's smeared KRKS
+  would add an electron to make pairs and compute a charged cell without saying so. `--multigrid` runs the SCF with
+  PySCF's multigrid integrator, whose energy matches the standard integrator's to a few 10⁻⁶ Ha per cell; it is 4 to
+  14 times faster for the orthogonal B2 NiAl and 4-atom fcc Ni cells and 6.5 times slower for the non-orthogonal 1-atom
+  fcc Ni cell (`results/pyscf_multigrid_check.txt`). The forces and the
+  stress are always computed with the standard integrator. `--ke-cutoff` sets the plane-wave cutoff of the
+  density grid in Hartree (default: PySCF's estimate from the basis).
+- `mace` uses a MACE foundation model through ASE, in double precision. `--model` is a name that `mace_mp` knows, which
+  is downloaded on first use, inside the handshake, so the first start can need more than the default 60 s handshake
+  timeout (`--worker-hello-timeout S`), or the path of a model file. For a file the handshake `name` is
+  `mace(<file name>)` and the log records the file's SHA-256 with the mace-torch, torch and ASE versions. MACE is a
+  machine-learned potential fitted to DFT data, not DFT.
 
-`--check pyscf` imports `pyscf.pbc.grad.krks_stress` too, and `--check mace` imports `mace.calculators`. A missing optional
+`--check pyscf` imports `pyscf.pbc.grad.krks_stress` and `kuks_stress` too, and `--check mace` imports `mace.calculators`. A missing optional
 package makes the worker refuse the handshake with `<backend> backend unavailable: ...` and exit 77.

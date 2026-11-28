@@ -3,6 +3,22 @@
 ## [Unreleased]
 
 ### Added
+- Ni–Al through the bridge. Recorded MACE runs (`results/NiAl_mace_mpa0_relax.txt`, `results/NiAl_mace_mp0_relax.txt`,
+  `results/NiAl_mace_run.txt`, `results/NiAl_mace/`; `quantum/run_nial_mace.sh`): fcc Ni, fcc Al, B2 NiAl and L1₂ Ni₃Al
+  relaxed with elastic constants and phonons for two models, and a reduced `search Ni Al` with its hull. Periodic DFT
+  with PySCF (`quantum/nial_pyscf_convergence.py`, `results/NiAl_pyscf_convergence.txt` and `.json`): convergence
+  studies of the formation energies of B2 NiAl (cutoff, smearing, k-points, basis: −0.638 ± 0.008 eV/atom) and of
+  ferromagnetic L1₂ Ni₃Al (k-points, smearing, basis: −0.417 ± 0.004 eV/atom), whose best estimates and error bars
+  the script prints, and energy–volume scans at 6×6×6 and 8×8×8 for the relaxed lattice constants of Ni, Al and NiAl. The cost of one full bridge evaluation (`quantum/run_nial_pyscf_bridge_cost.sh`,
+  `results/NiAl_pyscf_bridge_cost.txt`), and recorded checks of `--multigrid` and of odd electron counts
+  (`quantum/check_pyscf_multigrid.py`, `quantum/check_pyscf_odd_electrons.py`). Every record is the unedited output of
+  its command; the recording scripts print their date, command and commit (`quantum/provenance.py`), and
+  `results/PROVENANCE.md`, written by hand afterwards, gives what earlier records leave out about their commands and the
+  conditions of their timings.
+- `quantum/worker.py pyscf`: `--spin-polarised` with `--init-polarisation` (KUKS, reply field `moment`), `--multigrid`,
+  `--ke-cutoff`, `--max-cycle`. `quantum/worker.py mace`: `--model` accepts a file, `--threads`; versions and the model's
+  SHA-256 go to the log. The protocol is unchanged.
+- CTest groups `external_pyscf` and `external_mace`, and CI jobs `pyscf backend (gcc)` and `mace backend (gcc)`.
 - CI: `.github/workflows/qpuforge-crosscheck.yml` and `tools/qpuforge_crosscheck.sh` (qpuforge decision D3,
   2026-11-28). The job builds qpuforge's sidecar reader at a pinned ref (`qpuforge_ref` input, `QPUFORGE_REF` variable,
   default `main`), runs `search Cu Au --quick --materials` and requires qpuforge to read the sidecar: exit 0, all three
@@ -28,3 +44,15 @@
   in `report.json` (`assessed`, `asr_violation_eV_A2`, `min_width_A`).
 - CTest groups `external_search`, `phonons`, `phonons_lj`, `phonons_basis`, `phonons_asr` and `phonons_search`.
 - CTest groups `lj`, `external`, `external_relax`, `external_errors` and `external_cli` (`tests/test_external.cpp`).
+
+### Fixed
+- `ExternalPotential` waits up to 2 s, not 0.2 s, for the worker's exit once the socket is closed (end of file on
+  reading, a broken pipe on writing), so the error message carries the exit status or the signal. On one CI run, on a
+  GitHub runner that dumps the cores of crashed processes, `external_errors` failed with "worker closed its output
+  (exited?)" and no signal. The supervisor re-raises the worker's signal, and a core dump to a pipe (apport,
+  systemd-coredump) is not stopped by its `ulimit -c 0` and can hold its exit longer than 0.2 s. Two new checks close
+  the socket 0.5 s before the exit, before the handshake and after it, and fail with the old wait.
+- `quantum/worker.py pyscf` refuses a spin-restricted run whose electron count over the k-mesh is odd. PySCF's smeared
+  KRKS computed a charged cell there without an error (fcc Al on 3×3×3 k-points: 3.037 electrons per cell and an energy
+  0.36 eV per cell too high; `quantum/check_pyscf_odd_electrons.py`, `results/pyscf_odd_electron_check.txt`). The k = 3
+  line of `results/pyscf_probe_log.txt` is such a run; `results/PROVENANCE.md` says so, and the record is unchanged.
