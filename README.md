@@ -112,7 +112,7 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
 | `lj` [unit, derivatives] | native Lennard-Jones forces and virial vs finite differences; dimer minimum at 2^(1/6) σ |
 | `external` [unit, external] | `ExternalPotential` with the `lj` worker vs the native LJ: energy, forces, virial to 1e-9 (rattled, triclinic, unwrapped, two species) |
 | `external_relax` [physics, external] | FIRE with full cell through the bridge: same steps, energy and volume as the native run; residual force and stress |
-| `external_errors` [unit, external] | missing worker, early exit, handshake timeout, wrong protocol, crash, hang, NaN, wrong shape, bad JSON, wrong id, worker-side error, stderr log |
+| `external_errors` [unit, external] | missing worker, early exit, handshake timeout, wrong protocol, crash, hang, NaN, wrong shape, bad JSON, wrong id, worker-side error, stderr log, a worker killed by a signal, an exit status that comes 0.5 s after end of file |
 | `external_cli` [cli, external] | `atomforge relax --potential external:...` end to end against `--potential lj`, a reduced `search` through the worker (report names the backend, has `screen.phonons`), and the error exits |
 | `external_json` [unit, external] | the protocol's JSON reader and number formatting (no python3 needed) |
 | `external_locale` [unit, external] | JSON numbers and a whole handshake under a de_DE decimal-comma locale, generated with `localedef` into a temporary `LOCPATH`; skipped if that is not possible |

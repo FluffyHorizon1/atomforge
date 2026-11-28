@@ -504,8 +504,18 @@ static void test_external_errors() {
         CHECK(secs < 1.5, "with SIGCHLD ignored, start + evaluate + shutdown took %.2f s", secs);
         ::sigaction(SIGCHLD, &old, nullptr);
     }
-    // N5: a worker killed by a signal is reported as such (the supervisor re-raises it without dumping its own core).
+    // N5: a worker killed by a signal is reported as such (the supervisor re-raises it, with a core-size limit of 0).
     expect_error("worker killed by SIGSEGV", [&] { ExternalPotential p("sh -c 'kill -SEGV $$'", {"Ar"}, with("segv")); }, "killed by signal 11", 3);
+    // End of file well before the exit, as when a host's core-dump helper holds the dying supervisor: the message must
+    // still carry the exit status. The worker is a script file, so that the command is plain and exec'd and nothing
+    // but the worker holds the socket.
+    {
+        const std::string sh = log_path("late_exit") + ".sh";
+        { std::ofstream f(sh); f << "exec 0<&- 1>&-\nsleep 0.5\nexit 7\n"; }
+        expect_error("output closed 0.5 s before exit", [&] { ExternalPotential p("sh " + sh, {"Ar"}, with("late_exit")); },
+                     "exit status 7", 3);
+        std::remove(sh.c_str());
+    }
     // N3: a leading variable assignment, the usual way to set DFT thread counts
     {
         ExternalPotential p("OMP_NUM_THREADS=1 " + lj_command(), {"Ar"}, with("envassign"));

@@ -374,10 +374,10 @@ private:
     // "lifeline" pipe whose only write end atomforge holds; fd 4 is the worker's end of the socket; $1 is the worker
     // command. It starts the worker and a watcher that reads the lifeline. When atomforge exits for any reason (normal
     // exit, Ctrl-C, timeout, SIGHUP, SIGKILL, a crash) the lifeline reads end of file and the watcher kills the whole
-    // group at once. When the worker ends, the supervisor ends the same way (same exit status, or the same signal with
-    // core dumps off), so atomforge sees the worker's own status. A shell's background job would get /dev/null as stdin,
-    // hence the explicit fd 4 redirections. Being an exec'd shell, it shares no memory, descriptors or signal handlers
-    // with the host process.
+    // group at once. When the worker ends, the supervisor ends the same way (same exit status, or the same signal with a
+    // core-size limit of 0, which a pipe core_pattern ignores), so atomforge sees the worker's own status. A shell's
+    // background job would get /dev/null as stdin, hence the explicit fd 4 redirections. Being an exec'd shell, it
+    // shares no memory, descriptors or signal handlers with the host process.
     static const char* supervisor_script() {
         return "w=$1\n"
                "/bin/sh -c \"$w\" 0<&4 1>&4 3<&- 4<&- &\n"
@@ -561,7 +561,14 @@ private:
             char buf[65536];
             const ssize_t n = ::recv(fd_, buf, sizeof buf, 0);
             if (n > 0) { rbuf_.append(buf, std::size_t(n)); continue; }
-            if (n == 0 || (n < 0 && errno == ECONNRESET)) die("worker closed its output (exited?)");
+            if (n == 0 || (n < 0 && errno == ECONNRESET)) {
+                // End of file: the worker has exited or is about to. Wait up to 2 s for the supervisor's exit, so the
+                // message carries the status or the signal: re-raising a fatal signal makes the kernel dump the
+                // supervisor's core first, and where core dumps go to a pipe (apport, systemd-coredump) the shell's
+                // ulimit does not stop that, which can take longer than the 0.2 s reap_status() allows.
+                for (int k = 0; k < 200 && !worker_exited(); ++k) ::usleep(10000);
+                die("worker closed its output (exited?)");
+            }
             if (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK) die(std::string("cannot read from worker (") + std::strerror(errno) + ")");
         }
     }
