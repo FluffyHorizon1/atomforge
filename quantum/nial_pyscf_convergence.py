@@ -159,6 +159,55 @@ def table(name, points, cache, path, threads, compute, compound="NiAl"):
             r[compound]["moment"] / nat, r["Ni"]["wall"], r["Al"]["wall"], r[compound]["wall"]))
 
 
+def ef_zero(cache, compound, basis, k, sigma, cut=CUT):
+    """Ef from E0 = (E + F)/2 in eV/atom, or None if an energy is missing or failed."""
+    wc, wn, wa = FORMATION[compound]
+    e = {}
+    for s in ("Ni", "Al", compound):
+        r = cache.get(key(s, basis, k, sigma, cut, POLARISED[s]))
+        if r is None or "error" in r:
+            return None
+        e[s] = r["e_zero"] * worker.HARTREE_EV
+    return e[compound] * wc - e["Ni"] * wn - e["Al"] * wa
+
+
+# How each best estimate is built: the compound's smearing; the basis correction TZV2P - DZVP at (k, sigma).
+BEST = {"NiAl": (0.005, (6, 0.005)), "Ni3Al": (0.0025, (8, 0.0025))}
+PHASE = {"NiAl": "B2 NiAl", "Ni3Al": "L1_2 Ni3Al"}
+
+
+def summary(cache):
+    """Best estimate and error bar of each formation energy, from the energies in the cache (nothing is computed).
+    Best estimate: DZVP at 10x10x10 plus the basis correction TZV2P - DZVP. Error bar: the sum of the k-mesh step
+    8 -> 10, the smearing step from the width used to half of it (8x8x8), the basis step TZVP -> TZV2P (6x6x6, 0.005 Ha)
+    and the cutoff step 400 -> 800 Ha (SZV, 2x2x2, B2 NiAl, the only cutoff row). It measures numerical convergence
+    within PBE, these pseudopotentials and these basis sets, not their accuracy."""
+    cut = [ef_zero(cache, "NiAl", SZV, 2, 0.005, c) for c in (400.0, 800.0)]
+    print("\n## Best estimates of Ef(s->0), eV/atom: DZVP at 10x10x10 plus the basis correction TZV2P - DZVP; the error")
+    print("## bar is the sum of the steps listed (meV per atom).")
+    for compound, (sigma, (kb, sb)) in BEST.items():
+        terms = {
+            "k": (ef_zero(cache, compound, DZVP, 8, sigma), ef_zero(cache, compound, DZVP, 10, sigma)),
+            "sigma": (ef_zero(cache, compound, DZVP, 8, sigma), ef_zero(cache, compound, DZVP, 8, sigma / 2)),
+            "basis": (ef_zero(cache, compound, TZVP, 6, 0.005), ef_zero(cache, compound, TZV2P, 6, 0.005)),
+            "cutoff": tuple(cut),
+        }
+        corr = (ef_zero(cache, compound, DZVP, kb, sb), ef_zero(cache, compound, TZV2P, kb, sb))
+        if any(v is None for pair in list(terms.values()) + [corr] for v in pair):
+            print("# %s: (incomplete)" % PHASE[compound])
+            continue
+        steps = {name: abs(b - a) for name, (a, b) in terms.items()}
+        c = corr[1] - corr[0]
+        best = terms["k"][1] + c
+        print("# %s, sigma %g Ha: %.4f %+.4f (TZV2P - DZVP at %d^3, %g Ha) = %.4f +- %.4f" % (
+            PHASE[compound], sigma, terms["k"][1], c, kb, sb, best, sum(steps.values())))
+        print("#   k 8->10: %.1f, sigma %g->%g: %.1f, basis TZVP->TZV2P at 6^3, 0.005 Ha: %.1f, cutoff 400->800 Ha (B2 NiAl): %.1f"
+              % (steps["k"] * 1e3, sigma, sigma / 2, steps["sigma"] * 1e3, steps["basis"] * 1e3, steps["cutoff"] * 1e3))
+        alt = (ef_zero(cache, compound, DZVP, 6, 0.005), ef_zero(cache, compound, TZV2P, 6, 0.005))
+        if (kb, sb) != (6, 0.005) and None not in alt:
+            print("#   for comparison, TZV2P - DZVP at 6^3, 0.005 Ha: %+.4f" % (alt[1] - alt[0]))
+
+
 def eos_fit(vols, energies):
     """Third-order Birch-Murnaghan fit (a cubic polynomial in V^(-2/3)). Returns V0, E0, B0 (eV/A^3) and whether V0
     lies inside the scanned range."""
@@ -220,7 +269,7 @@ def eos(name, settings, cache, path, threads, compute, compounds=("NiAl",)):
 
 
 def main():
-    allsets = sorted(SETS) + sorted(SETS_NI3AL) + sorted(EOS_SETS) + ["8-eos-ni3al"]
+    allsets = sorted(SETS) + sorted(SETS_NI3AL) + sorted(EOS_SETS)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cache", default="results/NiAl_pyscf_convergence.json")
     ap.add_argument("--threads", type=int, default=4)
@@ -264,8 +313,8 @@ def main():
     for name in sorted(SETS_NI3AL):
         if o.set is None or name in o.set:
             table(name, SETS_NI3AL[name], cache, o.cache, o.threads, not o.table, compound="Ni3Al")
-    if o.set is None or "8-eos-ni3al" in o.set:
-        eos("8-eos-ni3al", EOS_SETS["8-eos"], cache, o.cache, o.threads, not o.table, compounds=("Ni3Al",))
+    if o.set is None:
+        summary(cache)
 
 
 if __name__ == "__main__":
