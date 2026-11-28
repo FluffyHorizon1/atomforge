@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convergence study: formation energy of B2 NiAl with the pyscf backend of quantum/worker.py.
+"""Convergence study: formation energies of B2 NiAl and L1_2 Ni3Al with the pyscf backend of quantum/worker.py.
 
 Periodic Kohn-Sham DFT, PBE, GTH pseudopotentials (Ni q18, Al q3), Gaussian basis, Fermi smearing. Three total energies
 per setting, all at the experimental lattice constants:
@@ -7,8 +7,9 @@ per setting, all at the experimental lattice constants:
     fcc Ni   a = 3.524 A, 4-atom cubic cell, spin-polarised (KUKS)
     fcc Al   a = 4.050 A, 4-atom cubic cell, spin-restricted
     B2 NiAl  a = 2.887 A, 2-atom cubic cell, spin-restricted (one setting is repeated spin-polarised)
+    L1_2 Ni3Al  a = 3.572 A, 4-atom cubic cell with Al at the corner, spin-polarised (set 9-ni3al)
 
-    E_f = E(NiAl)/2 - E(Ni)/8 - E(Al)/8      eV per atom
+    E_f = E(NiAl)/2 - E(Ni)/8 - E(Al)/8,  E_f = E(Ni3Al)/4 - 3 E(Ni)/16 - E(Al)/16      eV per atom
 
 The fcc elements are computed in the cubic cell, not the 1-atom primitive one, because PySCF's multigrid integrator is
 much slower in a non-orthogonal cell: 6.5 times slower than the standard integrator for the 1-atom fcc Ni cell, and
@@ -76,9 +77,10 @@ SETS = {
     "6-basis": [(b, 6, 0.005, CUT) for b in (SZV, DZVP, TZVP, TZV2P)],
     "7-smearing-dzvp": [(DZVP, 8, s, CUT) for s in (0.005, 0.0025)],
 }
-# L1_2 Ni3Al (spin-polarised), same references
+# L1_2 Ni3Al (spin-polarised), same references: k-mesh, smearing and basis, as for B2 NiAl
 SETS_NI3AL = {
-    "9-ni3al": [(DZVP, k, 0.005, CUT) for k in (6, 8, 10)] + [(DZVP, 8, 0.0025, CUT), (TZVP, 6, 0.005, CUT)],
+    "9-ni3al": [(DZVP, k, 0.005, CUT) for k in (6, 8, 10)] + [(DZVP, 8, 0.0025, CUT)]
+               + [(b, 6, 0.005, CUT) for b in (TZVP, TZV2P)],
 }
 # energy-volume scans for the relaxed lattice constants: lattice constant = experiment * scale
 EOS_SETS = {"8-eos": (DZVP, 6, 0.005, CUT), "8-eos-k8": (DZVP, 8, 0.005, CUT)}
