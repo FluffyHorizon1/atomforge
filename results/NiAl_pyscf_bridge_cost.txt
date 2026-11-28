@@ -1,5 +1,8 @@
 # B2 NiAl, one evaluation through the bridge (pyscf backend). Date: 2026-11-28T16:15Z. atomforge commit a369c10.
 # Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.30GHz), Linux 6.18.44-fc-v880. Python 3.13.18.
+# (Added by hand after the run.) Each command below also had --worker-log FILE, the temporary file named in its
+# "worker log:" line; the [worker] lines under each run are copied from that file. The $ lines leave the option out;
+# the script now prints it.
 
 $ ./build/atomforge relax B2 Ni Al --volume 12.0315 --cell fixed --no-elastic --worker-timeout inf --potential "external:python3 quantum/worker.py pyscf --basis gth-szv-molopt-sr --kpts 2,2,2 --smearing 0.005 --ke-cutoff 400 --multigrid --threads 4"
 potential: external:pyscf(PBE/gth-szv-molopt-sr/gth-pbe,k=2,2,2,sigma=0.005Ha,cut=400Ha,multigrid)

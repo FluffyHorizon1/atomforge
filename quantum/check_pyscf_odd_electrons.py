@@ -17,6 +17,25 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import worker  # noqa: E402
 
 
+def provenance():
+    """First line of the record: UTC date, the command and the atomforge commit ("with local changes" when quantum/
+    differs from it)."""
+    import datetime
+    import shlex
+    import subprocess
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        rev = subprocess.run(["git", "-C", here, "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                             check=True).stdout.strip()
+        if subprocess.run(["git", "-C", here, "diff", "--quiet", "HEAD", "--", "."]).returncode != 0:
+            rev += " with local changes in quantum/"
+    except (OSError, subprocess.CalledProcessError):
+        rev = "unknown (not a git checkout)"
+    cmd = " ".join(shlex.quote(a) for a in [os.path.basename(sys.executable), os.path.relpath(sys.argv[0])] + sys.argv[1:])
+    return "# Date: %s. Command: %s. atomforge commit %s." % (
+        datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), cmd, rev)
+
+
 def run(k, unrestricted):
     import numpy as np
     from pyscf import lib
@@ -51,6 +70,7 @@ def run(k, unrestricted):
 def main():
     import numpy
     import pyscf
+    print(provenance())
     print("# pyscf %s, numpy %s, Python %s, 2 threads." % (pyscf.__version__, numpy.__version__, platform.python_version()))
     print("# fcc Al, 1-atom cell, a = 4.05 A, gth-szv, PBE, Fermi smearing 0.01 Ha. Energies in Hartree per cell.")
     print("%-6s %-5s %-8s %14s %16s %16s %s" % ("mesh", "e/cell", "SCF", "electrons/cell", "E", "F", "converged"))

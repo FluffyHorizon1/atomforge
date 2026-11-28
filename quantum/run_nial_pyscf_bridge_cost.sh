@@ -13,12 +13,13 @@ LOG=$(mktemp)
 {
   echo "# B2 NiAl, one evaluation through the bridge (pyscf backend). Date: $(date -u +%Y-%m-%dT%H:%MZ). atomforge commit $(git rev-parse --short HEAD)."
   echo "# Host: $(nproc) cores ($(grep -m1 'model name' /proc/cpuinfo | sed 's/.*: //')), $(uname -sr). $(python3 --version)."
+  echo "# The worker log is a temporary file; the [worker] lines under each run are copied from it."
   for setting in "gth-szv-molopt-sr 2" "gth-szv-molopt-sr 4" "gth-dzvp-molopt-sr 2"; do
     # shellcheck disable=SC2086
     set -- $setting
     POT="external:python3 quantum/worker.py pyscf --basis $1 --kpts $2,$2,$2 --smearing 0.005 --ke-cutoff 400 --multigrid --threads $THREADS"
     echo
-    echo "\$ ./build/atomforge relax B2 Ni Al --volume 12.0315 --cell fixed --no-elastic --worker-timeout inf --potential \"$POT\""
+    echo "\$ ./build/atomforge relax B2 Ni Al --volume 12.0315 --cell fixed --no-elastic --worker-timeout inf --worker-log $LOG --potential \"$POT\""
     : > "$LOG"
     ./build/atomforge relax B2 Ni Al --volume 12.0315 --cell fixed --no-elastic --worker-timeout inf --worker-log "$LOG" --potential "$POT"
     grep '^\[worker\] \(pyscf \|E = \)' "$LOG"

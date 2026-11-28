@@ -1,3 +1,5 @@
+# Date: 2026-11-28T17:09Z. Command: python quantum/check_pyscf_multigrid.py --threads 4. atomforge commit 517d362.
+# (This line was added by hand after the run, which took 17:09 to 17:34 UTC; the script now prints it.)
 # pyscf 2.15.1, numpy 2.5.5, Python 3.13.18, 4 threads, 4 cores (x86_64).
 # Free energy F in Hartree (per cell); wall time of one SCF, in seconds.
 case                                           mesh |         F standard    t (s) |        F multigrid    t (s) |   |dF| Ha speed-up
