@@ -3,15 +3,18 @@
 ## [Unreleased]
 
 ### Added
-- Ni–Al through the bridge. Recorded MACE runs (`results/NiAl_mace_*`, `quantum/run_nial_mace.sh`): fcc Ni, fcc Al, B2
-  NiAl and L1₂ Ni₃Al relaxed with elastic constants and phonons for two models, and a reduced `search Ni Al` with its
-  hull. A PySCF convergence study of the B2 NiAl formation energy at fixed geometry
-  (`quantum/nial_pyscf_convergence.py`, `results/NiAl_pyscf_convergence.*`).
-- `quantum/worker.py pyscf`: `--spin-polarised` (KUKS, reply field `moment`), `--multigrid`, `--ke-cutoff`,
-  `--max-cycle`. `quantum/worker.py mace`: `--model` accepts a file, `--threads`; versions and the model's SHA-256 go to
-  the log. The protocol is unchanged.
-- CTest groups `external_pyscf` and `external_mace`, and CI jobs `pyscf backend` and `mace backend`.
-
+- Ni–Al through the bridge. Recorded MACE runs (`results/NiAl_mace_mpa0_relax.txt`, `results/NiAl_mace_mp0_relax.txt`,
+  `results/NiAl_mace_run.txt`, `results/NiAl_mace/`; `quantum/run_nial_mace.sh`): fcc Ni, fcc Al, B2 NiAl and L1₂ Ni₃Al
+  relaxed with elastic constants and phonons for two models, and a reduced `search Ni Al` with its hull. Periodic DFT
+  with PySCF (`quantum/nial_pyscf_convergence.py`, `results/NiAl_pyscf_convergence.txt` and `.json`): a convergence
+  study of the B2 NiAl formation energy over cutoff, smearing, k-points and basis, and energy–volume scans for the
+  relaxed lattice constants. The cost of one full bridge evaluation (`quantum/run_nial_pyscf_bridge_cost.sh`,
+  `results/NiAl_pyscf_bridge_cost.txt`), and recorded checks of `--multigrid` and of odd electron counts
+  (`quantum/check_pyscf_multigrid.py`, `quantum/check_pyscf_odd_electrons.py`).
+- `quantum/worker.py pyscf`: `--spin-polarised` with `--init-polarisation` (KUKS, reply field `moment`), `--multigrid`,
+  `--ke-cutoff`, `--max-cycle`. `quantum/worker.py mace`: `--model` accepts a file, `--threads`; versions and the model's
+  SHA-256 go to the log. The protocol is unchanged.
+- CTest groups `external_pyscf` and `external_mace`, and CI jobs `pyscf backend (gcc)` and `mace backend (gcc)`.
 - CI: `.github/workflows/qpuforge-crosscheck.yml` and `tools/qpuforge_crosscheck.sh` (qpuforge decision D3,
   2026-11-28). The job builds qpuforge's sidecar reader at a pinned ref (`qpuforge_ref` input, `QPUFORGE_REF` variable,
   default `main`), runs `search Cu Au --quick --materials` and requires qpuforge to read the sidecar: exit 0, all three
@@ -40,5 +43,6 @@
 
 ### Fixed
 - `quantum/worker.py pyscf` refuses a spin-restricted run whose electron count over the k-mesh is odd. PySCF's smeared
-  KRKS computed a charged cell there without an error (fcc Al on 3×3×3 k-points: 3.037 electrons per cell, energy
-  0.33 eV too high); the k = 3 line of `results/pyscf_probe_log.txt` is such a run and is annotated.
+  KRKS computed a charged cell there without an error (fcc Al on 3×3×3 k-points: 3.037 electrons per cell and an energy
+  0.36 eV per cell too high; `quantum/check_pyscf_odd_electrons.py`, `results/pyscf_odd_electron_check.txt`). The k = 3
+  line of `results/pyscf_probe_log.txt` is such a run and is annotated.

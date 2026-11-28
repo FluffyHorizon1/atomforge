@@ -37,7 +37,10 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import worker  # noqa: E402
 
-A_NI, A_AL, A_B2, A_L12 = 3.524, 4.050, 2.887, 3.570
+# Measured lattice constants (A): fcc Ni 3.5238 and fcc Al 4.0494 (Swanson and Tatge, NBS Circular 539, vol. 1, 1953;
+# the values of `atomforge validate` are used), B2 NiAl 2.887 at 50 at.% Ni (Taylor and Doyle, J. Appl. Cryst. 5, 201,
+# 1972), L1_2 Ni3Al 3.5725 (Mohan Rao et al., Phys. Status Solidi (a) 133, 231, 1992; COD 1541244).
+A_NI, A_AL, A_B2, A_L12 = 3.524, 4.050, 2.887, 3.572
 
 
 def structures(scale=1.0):

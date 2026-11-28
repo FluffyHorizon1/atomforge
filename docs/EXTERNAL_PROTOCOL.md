@@ -126,7 +126,8 @@ running`; atomforge does not restart workers. Messages include the tail of the s
 ```
 python3 quantum/worker.py lj    [--epsilon 0.0104[,EPS_B,...]] [--sigma 3.40[,SIG_B,...]] [--rc 8.5] [--mass 39.948] [--reply virial|stress]
 python3 quantum/worker.py pyscf [--basis gth-szv] [--pseudo gth-pbe] [--xc pbe] [--kpts 2,2,2] [--smearing 0.01] [--threads N]
-                                [--spin-polarised] [--multigrid] [--ke-cutoff HA] [--max-cycle 100]
+                                [--conv-tol 1e-9] [--max-cycle 100] [--ke-cutoff HA] [--multigrid]
+                                [--spin-polarised [--init-polarisation 0.2]]
 python3 quantum/worker.py mace  [--model medium|FILE] [--device cpu] [--threads N]
 python3 quantum/worker.py --check pyscf     # exit 0 if usable here, 77 if its packages are missing
 ```
@@ -137,16 +138,19 @@ python3 quantum/worker.py --check pyscf     # exit 0 if usable here, 77 if its p
   The backend exists to test the bridge. Several options make it misbehave on purpose for the error-path tests:
   `--fault crash|hang|nan|shape|garbage|badid|error|errnull|spawn-exit`, `--noisy` (prints to stdout) and `--pid-file`.
 - `pyscf` runs periodic Kohn–Sham DFT with the settings of `quantum/pyscf_dft_probe.py` (GTH pseudopotentials, k-point
-  mesh, Fermi smearing in Hartree), returns the free energy with its analytic forces and stress, and reuses the previous density matrix as
-  the initial guess when the atoms are the same species in the same order.
+  mesh, Fermi smearing in Hartree) and returns the free energy with its analytic forces and stress. Each SCF starts from
+  the previous density matrix when the species and their order, the spin treatment and the number of k-points are
+  unchanged, as in the steps of a relaxation.
   It is spin-restricted (KRKS) by default: magnetic elements such as Fe, Co and Ni are then computed non-magnetic.
   `--spin-polarised` runs unrestricted (KUKS) from an initial guess with 60% of the density spin-up
   (`--init-polarisation 0.2`); with smearing there is one Fermi level for both spins, so the moment settles freely, and
-  the reply carries it as the extra field `moment` (μB per cell). A spin-restricted run whose electron count over the
+  the reply carries it as the extra field `moment` (μB per cell). It needs `--smearing` > 0. Because the previous density
+  matrix is reused, a moment that vanishes in one step is not seeded again in the next. A spin-restricted run whose electron count over the
   k-mesh is odd (fcc Al, 3 valence electrons, on 3×3×3 k-points) is answered with an `error` reply: PySCF's smeared KRKS
   would add an electron to make pairs and compute a charged cell without saying so. `--multigrid` runs the SCF with
-  PySCF's multigrid integrator, which gives the same energy and is much faster for hard pseudopotentials; the forces
-  and the stress are then computed with the standard integrator. `--ke-cutoff` sets the plane-wave cutoff of the
+  PySCF's multigrid integrator, which gives the same energy; it is much faster than the standard integrator for B2 NiAl
+  and much slower for the non-orthogonal 1-atom fcc cell (`results/pyscf_multigrid_check.txt`). The forces and the
+  stress are always computed with the standard integrator. `--ke-cutoff` sets the plane-wave cutoff of the
   density grid in Hartree (default: PySCF's estimate from the basis).
 - `mace` uses a MACE foundation model through ASE, in double precision. `--model` is a name that `mace_mp` knows, which
   is downloaded on first use, inside the handshake, so the first start can need more than the default 60 s handshake
