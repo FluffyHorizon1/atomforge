@@ -235,8 +235,10 @@ measurements the chapter tabulates (tables 7.1.4 and 7.3.4) span −58.3 to −6
 −40.6 for AlNi₃, the ranges in brackets above; that spread across methods, not the ± of one method, is the experimental
 uncertainty. The measured lattice constants are those of `atomforge validate` for Ni and Al (3.5238 and 4.0494 Å in
 Swanson and Tatge, NBS Circular 539, vol. 1, 1953), 2.887 Å for B2 NiAl at 50 at.% Ni (A. Taylor and N. J. Doyle,
-J. Appl. Cryst. 5, 201 (1972)) and 3.5725 Å for L1₂ Ni₃Al (P. V. Mohan Rao et al., Phys. Status Solidi (a) 133, 231
-(1992); COD entry 1541244). Room-temperature enthalpies are compared here with 0 K energies without zero-point motion,
+J. Appl. Cryst. 5, 201 (1972)) and 3.572 Å for stoichiometric L1₂ Ni₃Al at room temperature (I. Halevy et al., "High
+pressure study and electronic structure of NiAl and Ni₃Al compounds", Joint 20th AIRAPT–43rd EHPRG Conference, Karlsruhe,
+2005, paper T12-O070, X-ray diffraction with Rietveld refinement, 3.572(5) Å, and 2.887(5) Å for NiAl; S. V. Raju et
+al., J. Appl. Phys. 129, 225101 (2021), 3.572 ± 0.01 Å). Room-temperature enthalpies are compared here with 0 K energies without zero-point motion,
 and room-temperature lattice constants with static 0 K ones. The two models differ by 0.03 eV/atom for NiAl and 0.05 eV/atom for Ni₃Al. mace-mpa-0 lies within
 0.03 eV/atom of both the published PBE values and the calorimetric ones; MACE-MP-0 lies within 0.04 eV/atom of the PBE
 values, and its Ni₃Al is 0.05 eV/atom more negative than the calorimetric value. These four phases are standard Materials
