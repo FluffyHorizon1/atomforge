@@ -1,0 +1,7 @@
+# pyscf 2.15.1, numpy 2.5.5, Python 3.13.18, 4 threads, 4 cores (x86_64).
+# Free energy F in Hartree (per cell); wall time of one SCF, in seconds.
+case                                           mesh |         F standard    t (s) |        F multigrid    t (s) |   |dF| Ha speed-up
+B2 NiAl, 400 Ha                            51x51x51 |    -171.3278652888     99.1 |    -171.3278665449     11.8 |   1.3e-06      8.4
+B2 NiAl, default cutoff                    85x85x85 |    -171.3278949937    370.8 |    -171.3278949942     27.0 |   4.5e-10     13.7
+fcc Ni, 1-atom primitive cell, 400 Ha      45x45x45 |    -169.0681267472     73.5 |    -169.0681270823    475.3 |   3.4e-07      0.2
+fcc Ni, 4-atom cubic cell, 400 Ha          61x61x61 |    -676.8370259914    360.0 |    -676.8370303666     92.1 |   4.4e-06      3.9

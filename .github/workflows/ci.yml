@@ -254,15 +254,15 @@ jobs:
       - name: Build
         run: cmake --build build --parallel --target test_external
 
-      # fcc Al, 1 atom, gth-szv, 2x2x2 k-points: energy, stress against finite strain, a hydrostatic relaxation,
-      # the spin-polarised path and the refusal of an odd electron count. About 4 minutes on 2 threads.
+      # fcc Al, gth-szv: energy, forces and stress against finite differences, --multigrid against the standard
+      # integrator, a hydrostatic relaxation, the spin-polarised path and the refusal of an odd electron count.
       - name: Test (ctest -L pyscf)
         working-directory: build
         run: |
           ctest -L pyscf --output-on-failure --timeout 1500 | tee ctest.log
-          # a skipped test would mean the backend was not exercised
           grep -q "100% tests passed" ctest.log
-          ! grep -q -i "skipped" ctest.log
+          # a skipped test would mean the backend was not exercised
+          if grep -q -i "skipped" ctest.log; then echo "external_pyscf was skipped" >&2; exit 1; fi
 
   mace:
     name: mace backend (gcc)
@@ -282,7 +282,7 @@ jobs:
         run: |
           python3 -m pip install --upgrade pip
           python3 -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
-          python3 -m pip install mace-torch==0.3.17
+          python3 -m pip install mace-torch==0.3.17 ase==3.30.0
           python3 quantum/worker.py --check mace
 
       - name: Cache the model file
@@ -315,4 +315,4 @@ jobs:
         run: |
           ctest -L mace --output-on-failure --timeout 900 | tee ctest.log
           grep -q "100% tests passed" ctest.log
-          ! grep -q -i "skipped" ctest.log
+          if grep -q -i "skipped" ctest.log; then echo "external_mace was skipped" >&2; exit 1; fi

@@ -1,0 +1,8 @@
+# pyscf 2.15.1, numpy 2.5.5, Python 3.13.18, 2 threads.
+# fcc Al, 1-atom cell, a = 4.05 A, gth-szv, PBE, Fermi smearing 0.01 Ha. Energies in Hartree per cell.
+mesh   e/cell SCF      electrons/cell                E                F converged
+2x2x2  3     KRKS           3.000000      -2.07587970      -2.07630646 True
+2x2x2  3     KUKS           3.000000      -2.07587970      -2.07630646 True
+3x3x3  3     KRKS           3.037037      -2.01150545      -2.01591096 True
+3x3x3  3     KUKS           3.000000      -2.02456842      -2.02824231 True
+worker.py, restricted, 3x3x3: refused: 3 electrons per cell on 27 k-points is an odd number: spin-restricted DFT would run a charged cell. Use --spin-polarised, or a k-mesh with an even number of points

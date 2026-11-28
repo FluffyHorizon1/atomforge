@@ -88,11 +88,17 @@ static bool have_python() {
     return false;
 }
 // The optional backends: `worker.py --check BACKEND` exits 77 when the backend's Python packages are missing.
+// Any other status is a broken installation, which fails the test rather than skipping it.
 static bool have_backend(const char* backend) {
     const int st = std::system(("python3 '" + kWorker + "' --check " + backend + " >/dev/null 2>&1").c_str());
-    if (WIFEXITED(st) && WEXITSTATUS(st) == 0) return true;
-    std::printf("  SKIP: the %s backend's Python packages are not installed (worker.py --check %s)\n", backend, backend);
-    g_skip = true;
+    const int code = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+    if (code == 0) return true;
+    if (code == 77) {
+        std::printf("  SKIP: the %s backend's Python packages are not installed (worker.py --check %s)\n", backend, backend);
+        g_skip = true;
+    } else {
+        CHECK(false, "worker.py --check %s exited with status %d, not 0 or 77", backend, code);
+    }
     return false;
 }
 static std::string log_path(const char* tag) {
@@ -685,7 +691,7 @@ static double trace(const Mat3& m) { return m(0, 0) + m(1, 1) + m(2, 2); }
 // GTH pseudopotential, gth-szv, 2x2x2 k-points, Fermi smearing. The settings are far from converged; the test checks the
 // plumbing (units, sign conventions, energy consistent with the stress, the relaxer driving DFT), not aluminium.
 static void test_external_pyscf() {
-    std::puts("[external_pyscf] PySCF (PBE, GTH, k-points) through the bridge: fcc Al energy, stress vs finite strain, relaxation");
+    std::puts("[external_pyscf] PySCF (PBE, GTH, k-points) through the bridge: fcc Al energy, forces and stress vs finite differences, relaxation");
     if (!have_python() || !have_backend("pyscf")) return;
     const std::string cmd = "python3 '" + kWorker + "' pyscf --basis gth-szv --kpts 2,2,2 --threads 2";
     ExternalOptions o; o.log_path = log_path("pyscf"); o.hello_timeout_s = 120; o.eval_timeout_s = 600;
@@ -705,7 +711,7 @@ static void test_external_pyscf() {
                 e0.energy, norm(e0.forces[0]), w0, aniso, off, secs());
     // Regression value: PySCF 2.15.1, results/pyscf_bridge_fd_log.txt (free energy with 0.01 Ha Fermi smearing).
     CHECK(std::abs(e0.energy - (-56.499177)) < 5e-3, "energy %.6f eV, expected -56.499177", e0.energy);
-    CHECK(norm(e0.forces[0]) < 1e-5, "force on the only atom %.3e eV/A", norm(e0.forces[0]));
+    CHECK(norm(e0.forces[0]) < 1e-5, "force on the only atom %.3e eV/A (zero by symmetry)", norm(e0.forces[0]));
     CHECK(aniso < 1e-4 && off < 1e-4, "cubic cell: virial not isotropic (%.2e, %.2e eV)", aniso, off);
     CHECK(w0 < -0.3 && w0 > -1.0, "tr W = %.4f eV: at 4.05 A this basis wants to expand (about -0.64 eV)", w0);
 
@@ -716,6 +722,49 @@ static void test_external_pyscf() {
     const double wfd = (ep - em) / (2 * h);
     std::printf("  tr W: analytic %.5f eV, finite strain %.5f eV  (%.0f s)\n", w0, wfd, secs());
     CHECK(std::abs(wfd - w0) < 0.01 * std::abs(w0), "analytic tr W %.5f vs finite strain %.5f eV", w0, wfd);
+
+    // Forces and a shear component of the virial against finite differences, which the 1-atom cubic cell cannot test
+    // (there both vanish by symmetry): Al in the 2-atom tetragonal cell of the fcc lattice (a/sqrt2, a/sqrt2, a) with one
+    // atom displaced by (0.3, -0.3, 0.1) A, at the Gamma point only (6 electrons, an even number) to keep it cheap. Then
+    // the same structure with --multigrid, which must give the same energy, forces and virial as the standard integrator.
+    {
+        ExternalOptions og = o; og.log_path = log_path("pyscf_gamma");
+        const std::string gcmd = "python3 '" + kWorker + "' pyscf --basis gth-szv --kpts 1,1,1 --threads 2";
+        ExternalPotential g(gcmd, {"Al"}, og);
+        const double at = 4.05 / std::sqrt(2.0);
+        Structure s2;
+        s2.cell = Mat3::diag(at, at, 4.05);
+        s2.add_frac(Vec3{0, 0, 0}, 0);
+        s2.add_frac(Vec3{0.5, 0.5, 0.5}, 0);
+        s2.pos[1] += Vec3{0.30, -0.30, 0.10};
+        const auto eg = evaluate(s2, g);
+        const double hd = 2e-3;
+        Structure p = s2, m = s2;
+        p.pos[1][0] += hd;
+        m.pos[1][0] -= hd;
+        const double ffd = -(evaluate(p, g).energy - evaluate(m, g).energy) / (2 * hd);
+        Mat3 sp{}, sm{};                                   // symmetric strain e_xy = e_yx = +-h/2: dE = W_xy h
+        sp(0, 1) = sp(1, 0) = hd / 2;
+        sm(0, 1) = sm(1, 0) = -hd / 2;
+        const double wxy = (evaluate(strained(s2, sp), g).energy - evaluate(strained(s2, sm), g).energy) / (2 * hd);
+        std::printf("  2-atom cell, Gamma: F_x(atom 2) analytic %.5f, finite difference %.5f eV/A; W_xy analytic %.5f, finite strain %.5f eV  (%.0f s)\n",
+                    eg.forces[1][0], ffd, eg.virial(0, 1), wxy, secs());
+        CHECK(std::abs(eg.forces[1][0]) > 0.1 && std::abs(eg.virial(0, 1)) > 0.02, "test structure: F_x %.4f eV/A, W_xy %.4f eV too small to test",
+              eg.forces[1][0], eg.virial(0, 1));
+        CHECK(std::abs(ffd - eg.forces[1][0]) < 5e-4 + 0.01 * std::abs(ffd), "force: analytic %.5f vs finite difference %.5f eV/A", eg.forces[1][0], ffd);
+        CHECK(std::abs(wxy - eg.virial(0, 1)) < 5e-4 + 0.01 * std::abs(wxy), "W_xy: analytic %.5f vs finite strain %.5f eV", eg.virial(0, 1), wxy);
+        ExternalOptions om = og; om.log_path = log_path("pyscf_mg");
+        ExternalPotential mg(gcmd + " --multigrid", {"Al"}, om);
+        const auto& es = eg;
+        const auto emg = evaluate(s2, mg);
+        double dfm = 0, dwm = 0;
+        for (std::size_t i = 0; i < s2.size(); ++i) dfm = std::max(dfm, norm(emg.forces[i] - es.forces[i]));
+        for (int k = 0; k < 9; ++k) dwm = std::max(dwm, std::abs(emg.virial.m[k] - es.virial.m[k]));
+        std::printf("  --multigrid: |dE| = %.1e eV, |dF| = %.1e eV/A, |dW| = %.1e eV  (%.0f s)\n", std::abs(emg.energy - es.energy), dfm, dwm, secs());
+        CHECK(mg.name().find("multigrid") != std::string::npos, "name '%s'", mg.name().c_str());
+        CHECK(std::abs(emg.energy - es.energy) < 1e-5 && dfm < 1e-4 && dwm < 1e-3, "multigrid vs standard: dE %.2e eV, dF %.2e eV/A, dW %.2e eV",
+              emg.energy - es.energy, dfm, dwm);
+    }
 
     // FIRE on the cell volume, driven by the DFT stress.
     const auto r = relax(s, ext, RelaxOptions{CellMode::Hydrostatic, 2e-2, 40});
@@ -746,7 +795,11 @@ static void test_external_pyscf() {
     try { (void)evaluate(s, odd); } catch (const ExternalPotentialError& e) { threw = true; msg = e.what(); }
     CHECK(threw && msg.find("odd number") != std::string::npos && msg.find("--spin-polarised") != std::string::npos,
           "odd electron count with restricted orbitals was not refused: %s", msg.c_str());
-    CHECK(odd.alive(), "the worker should survive the refusal");
+    // The refusal is an error reply: the worker must still answer. A second request gets the same refusal.
+    threw = false;
+    msg.clear();
+    try { (void)evaluate(s, odd); } catch (const ExternalPotentialError& e) { threw = true; msg = e.what(); }
+    CHECK(threw && msg.find("odd number") != std::string::npos && odd.alive(), "the worker did not survive the refusal: %s", msg.c_str());
 }
 
 // A MACE foundation model through the bridge. Needs mace-torch and a model file named by ATOMFORGE_MACE_MODEL (the test
@@ -799,7 +852,7 @@ static void test_external_mace() {
     };
     const auto ni = relaxed("A1", 0, 0, 3.52), al = relaxed("A1", 1, 1, 4.05), b2 = relaxed("B2", 0, 1, 2.89);
     const double ef = b2.first - 0.5 * (ni.first + al.first);
-    std::printf("  B2 NiAl formation energy %.4f eV/atom (experiment about -0.61 to -0.68; Zhou04 EAM +0.07)\n", ef);
+    std::printf("  B2 NiAl formation energy %.4f eV/atom (calorimetry -0.685, Rzyman et al.; Zhou04 EAM +0.07)\n", ef);
     CHECK(std::abs(ni.second - 3.52) < 0.05 && std::abs(al.second - 4.05) < 0.06 && std::abs(b2.second - 2.89) < 0.04,
           "lattice constants %.4f %.4f %.4f A", ni.second, al.second, b2.second);
     CHECK(ef < -0.5 && ef > -0.85, "B2 NiAl formation energy %.4f eV/atom", ef);
