@@ -1,5 +1,3 @@
-# Date: 2026-11-28T17:08Z. Command: python quantum/check_pyscf_odd_electrons.py. atomforge commit 517d362.
-# (This line was added by hand after the run, which took 17:08 to 17:09 UTC; the script now prints it.)
 # pyscf 2.15.1, numpy 2.5.5, Python 3.13.18, 2 threads.
 # fcc Al, 1-atom cell, a = 4.05 A, gth-szv, PBE, Fermi smearing 0.01 Ha. Energies in Hartree per cell.
 mesh   e/cell SCF      electrons/cell                E                F converged

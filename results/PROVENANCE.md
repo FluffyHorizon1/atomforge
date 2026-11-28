@@ -1,0 +1,74 @@
+# Provenance of the records, added afterwards
+
+Every other file in `results/` is the unedited output of the command that made it. This file is not program output. It
+was written by hand on 2026-11-28, after the runs, from the shell history of the session that ran them, and gives what
+a record leaves out about its own command and the conditions under which its timings were taken. The scripts that make
+records now print their date, command and commit themselves (`quantum/provenance.py`).
+
+All runs below used one host: 4 cores (Intel(R) Xeon(R) Processor @ 2.30GHz), 15 GB, Linux 6.18.44, Python 3.13.18 in a
+virtualenv with pyscf 2.15.1 and numpy 2.5.5, and for MACE mace-torch 0.3.17, torch 2.15.0+cu132 (run on the CPU) and
+ASE 3.30.0.
+
+## `NiAl_pyscf_bridge_cost.txt`
+
+Command: `sh quantum/run_nial_pyscf_bridge_cost.sh results/NiAl_pyscf_bridge_cost.txt 4`, at commit a369c10, from
+16:15 UTC (the date in the record) to about 16:35. Each of the three `$` lines in the record leaves out one option that
+its command had, `--worker-log FILE`. FILE is the temporary file named in that run's `worker log:` line, and the
+`[worker]` lines under the run are `grep '^\[worker\] \(pyscf \|E = \)' FILE`. The script prints the option since
+commit 3cd6387. Nothing else computed during the run; file edits and an agent's arithmetic ran alongside.
+
+## `NiAl_mace_run.txt` and `NiAl_mace/`
+
+Made at commit bac5a9e, from 10:31 to 10:55 UTC, by a shell command rather than a script: the three header lines were
+echoed into the record, and the output of the search was appended to it. The record's `$` line leaves out two parts of
+the command that ran, which was
+
+```
+time ./build/atomforge search Ni Al --out results/NiAl_mace --no-ss --no-mc --md-steps 300 --phonons \
+    --worker-log /tmp/nial_mace_search.log \
+    --potential "external:python3 quantum/worker.py mace --model /home/user/mace_models/mace-mpa-0-medium.model --threads 4"
+```
+
+and the `[worker]` lines at the end of the record are `grep '^\[worker\]' /tmp/nial_mace_search.log | sort -u`. Two
+short PySCF tests ran alongside the search, from 10:31 to 10:35 and from 10:35 to 10:36 UTC, so its 24 minutes of wall
+time are an upper bound for an otherwise idle machine.
+
+## `pyscf_multigrid_check.txt`
+
+Command: `python quantum/check_pyscf_multigrid.py --threads 4 > results/pyscf_multigrid_check.txt`, from 17:09 to 17:34
+UTC, at commit 517d362 with `quantum/` unmodified (in a second worktree of the repository). The record gives the
+versions but not the date, the command or the commit. Nothing else computed during the run; file edits and agents'
+arithmetic ran alongside.
+
+## `pyscf_odd_electron_check.txt`
+
+The record carries its own date, command and commit: it was made again with the script that prints them. Its first run,
+at commit 517d362 from 17:08 to 17:09 UTC, gave the same numbers.
+
+## `pyscf_probe_log.txt` (from before the Ni–Al work)
+
+The k = 3 run in it is spin-restricted with 3 electrons on 27 k-points, an odd total. PySCF's smeared KRKS then fills
+orbitals for 82 electrons (3.037 per cell), a charged cell, so its E = −2.011505 Ha is not the energy of fcc Al: the
+unrestricted SCF gives −2.024568 Ha (`pyscf_odd_electron_check.txt`). Its timings stand. `quantum/worker.py` now
+refuses such a run.
+
+## `NiAl_pyscf_convergence.txt` and `NiAl_pyscf_convergence.json`
+
+The `.txt` is the output of `python3 quantum/nial_pyscf_convergence.py --table`, which computes nothing: it prints the
+tables from the cache, the `.json`. The cache holds each SCF with its worker settings ("name"), the lattice constant of
+its cell ("a", when recorded), the energies E, F = E − σS and E0 = (E + F)/2 in Hartree per cell, the magnetic moment,
+the SCF cycles and the wall time. It was filled by successive invocations of
+
+```
+python3 quantum/nial_pyscf_convergence.py [--cache results/NiAl_pyscf_convergence.json] --set NAME [--set NAME ...]
+```
+
+from 11:36 UTC on, at commits f81c45a to dee3766; the last SCF finished before the date in the first line of the `.txt`.
+The set names changed between those versions; the SCF code path is `worker.PySCF.scf` throughout. Two runs were stopped
+and resumed from the cache: one by the two-hour limit on the session's background jobs (14:05 UTC), and the L1₂ Ni₃Al
+set by hand (17:55 UTC), to move it to a detached process. A stopped SCF is lost; the finished ones are kept.
+Recomputing everything from scratch is `python3 quantum/nial_pyscf_convergence.py --cache new.json`.
+
+The wall times are those of single SCFs (energies only) on 4 threads. Nothing else computed during them except an
+8-second build of the CLI at the lowest priority (14:33 UTC); file edits and agents reading files, searching the web
+and doing arithmetic ran alongside many of them.

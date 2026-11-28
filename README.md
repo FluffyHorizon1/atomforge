@@ -256,7 +256,7 @@ Ni C11 = 290, C12 = 178, C44 = 136; Al 115, 65, 29; NiAl 214, 149, 117; Ni₃Al 
 of the 4-atom cells and 4×4×4 of the B2 cell, highest mode 8.0, 7.9, 10.4 and 9.3 THz). The four relaxations with elastic
 constants and phonons take about 2 minutes per model.
 
-The search (`results/NiAl_mace_run.txt`, `results/NiAl_mace/`):
+The search (`results/NiAl_mace_run.txt`, `results/NiAl_mace/`; the full command line in `results/PROVENANCE.md`):
 
 ```bash
 ./build/atomforge search Ni Al --out results/NiAl_mace --no-ss --no-mc --md-steps 300 --phonons \
@@ -264,7 +264,8 @@ The search (`results/NiAl_mace_run.txt`, `results/NiAl_mace/`):
     --potential external:"python3 quantum/worker.py mace --model mace-mpa-0-medium.model --threads 4"
 ```
 
-It made 1540 worker evaluations in 24 minutes. The hull has L1₂ Ni₃Al (−426 meV/atom) and NiAl (−659 meV/atom), both
+It made 1540 worker evaluations in 24 minutes, an upper bound: two short PySCF tests ran alongside it for about 4 of
+them. The hull has L1₂ Ni₃Al (−426 meV/atom) and NiAl (−659 meV/atom), both
 `STABLE (on hull, mechanically + thermally + dynamically stable)`. Its limits: it is reduced to the ordered prototypes
 (an attempt that also relaxed the 27 solid solutions on 48-site cells was stopped unfinished, and the Monte Carlo stage
 would need about 4e5 evaluations); the MD screen is 300 steps; the L1₀ prototype relaxes into B2 (c/a → 1/√2, the bcc
@@ -272,7 +273,8 @@ value, same energy), so the hull point is listed as `L1_0 NiAl`; and the prototy
 phases (Ni₅Al₃, Ni₂Al₃, NiAl₃), so the hull says nothing about their compositions.
 
 **PySCF** (`quantum/nial_pyscf_convergence.py`; tables in `results/NiAl_pyscf_convergence.txt`, every SCF with its settings
-and wall time in `results/NiAl_pyscf_convergence.json`; PySCF 2.15.1, 4 threads, 2026-11-28). This is periodic
+and wall time in `results/NiAl_pyscf_convergence.json`, how the cache was filled in `results/PROVENANCE.md`; PySCF
+2.15.1, 4 threads, 2026-11-28). This is periodic
 Kohn–Sham DFT: PBE, GTH-PBE pseudopotentials (Ni with 18 valence electrons, Al with 3), MOLOPT Gaussian basis sets and
 Fermi smearing. The formation energy of B2 NiAl comes from three total energies at the experimental lattice constants:
 fcc Ni in its 4-atom cubic cell, spin-polarised; fcc Al in its 4-atom cubic cell; and B2 NiAl. Every SCF is the

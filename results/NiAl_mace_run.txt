@@ -1,9 +1,6 @@
 # Ni-Al search with MACE (mace-mpa-0-medium) through the bridge. Date: 2026-11-28T10:31Z. atomforge commit bac5a9e. 4 cores.
 # Reduced: ordered prototypes only (no solid solutions, no Monte Carlo), MD screen of 300 steps.
 $ ./build/atomforge search Ni Al --out results/NiAl_mace --no-ss --no-mc --md-steps 300 --phonons --potential "external:python3 quantum/worker.py mace --model /home/user/mace_models/mace-mpa-0-medium.model --threads 4"
-# (Added by hand after the run.) The line above leaves out two parts of the command that ran, which was
-#   time ./build/atomforge search Ni Al --out results/NiAl_mace --no-ss --no-mc --md-steps 300 --phonons --worker-log /tmp/nial_mace_search.log --potential "external:python3 quantum/worker.py mace --model /home/user/mace_models/mace-mpa-0-medium.model --threads 4"
-# The [worker] lines at the end are grep '^\[worker\]' /tmp/nial_mace_search.log | sort -u.
 [1/6] elemental references
 [2/6] ordered prototypes
 [3/6] random solid solutions
