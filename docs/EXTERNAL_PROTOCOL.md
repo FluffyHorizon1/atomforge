@@ -148,7 +148,9 @@ python3 quantum/worker.py --check pyscf     # exit 0 if usable here, 77 if its p
   It is spin-restricted (KRKS) by default: magnetic elements such as Fe, Co and Ni are then computed non-magnetic.
   `--spin-polarised` runs unrestricted (KUKS) from an initial guess with 60% of the density spin-up
   (`--init-polarisation 0.2`); with smearing there is one Fermi level for both spins, so the moment settles freely, and
-  the reply carries it as the extra field `moment` (μB per cell). It needs `--smearing` > 0. Because the previous density
+  the reply carries it as the extra field `moment` (μB per cell). It needs `--smearing` > 0, and the width decides
+  whether a moment survives: fcc Ni (gth-szv-molopt-sr, 4×4×4 k-points) keeps 0.63 μB per atom at `--smearing 0.005`
+  and has none at the default 0.01 (`results/NiAl_pyscf_convergence.txt`), so magnetic Ni needs 0.005 Ha or less. Because the previous density
   matrix is reused, a moment that vanishes in one step is not seeded again in the next. A spin-restricted run whose electron count over the
   k-mesh is odd (fcc Al, 3 valence electrons, on 3×3×3 k-points) is answered with an `error` reply: PySCF's smeared KRKS
   would add an electron to make pairs and compute a charged cell without saying so. `--multigrid` runs the SCF with

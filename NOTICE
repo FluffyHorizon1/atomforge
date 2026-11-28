@@ -14,5 +14,18 @@ Third-party components
     table. The values are those published by X. W. Zhou, R. A. Johnson and
     H. N. G. Wadley, Phys. Rev. B 69, 144113 (2004), with Cr from Z. Lin,
     R. A. Johnson and L. V. Zhigilei, Phys. Rev. B 77, 214108 (2008).
-  * quantum/pyscf_dft_probe.py imports PySCF (Apache License 2.0), which is not
+  * quantum/pyscf_dft_probe.py, the pyscf backend of quantum/worker.py and the
+    PySCF study and check scripts in quantum/ (nial_pyscf_convergence.py,
+    check_pyscf_multigrid.py, check_pyscf_odd_electrons.py) import PySCF
+    (Apache License 2.0) and NumPy (BSD 3-Clause License), which are not
     included in this repository.
+  * The mace backend of quantum/worker.py imports mace-torch (MIT License),
+    PyTorch (BSD 3-Clause License) and ASE (GNU LGPL 2.1 or later), which are
+    not included in this repository.
+  * The MACE foundation-model files are not included in this repository
+    either. The mace backend, CI and the MACE results in results/ use
+    MACE-MPA-0 medium (mace-mpa-0-medium.model) and MACE-MP-0 medium
+    (2023-12-03-mace-128-L1_epoch-199.model), from the releases of
+    https://github.com/ACEsuit/mace-mp. Both are published under the MIT
+    License (model table of https://github.com/ACEsuit/mace-foundations).
+    CI downloads the first and checks its SHA-256.

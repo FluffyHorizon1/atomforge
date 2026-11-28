@@ -6,7 +6,8 @@ ExternalPotential appends to its log file. The protocol is documented in docs/EX
 
     python3 quantum/worker.py lj    [--epsilon EV] [--sigma A] [--rc A] [--mass AMU]
     python3 quantum/worker.py pyscf [--basis gth-szv] [--pseudo gth-pbe] [--xc pbe] [--kpts 2,2,2] [--smearing HA]
-                                    [--ke-cutoff HA] [--spin-polarised] [--multigrid] [--threads N]
+                                    [--conv-tol 1e-9] [--max-cycle 100] [--ke-cutoff HA] [--multigrid]
+                                    [--spin-polarised [--init-polarisation 0.2]] [--threads N]
     python3 quantum/worker.py mace  [--model medium|FILE] [--device cpu] [--threads N]
     python3 quantum/worker.py --check BACKEND     exit 0 if BACKEND can run here, 77 if its packages are missing
 
@@ -413,8 +414,11 @@ def build_parser():
     ap.add_argument("--ke-cutoff", type=float, default=None, help="pyscf: plane-wave cutoff of the density grid in Hartree "
                     "(default: PySCF's estimate from the basis)")
     ap.add_argument("--multigrid", action="store_true", help="pyscf: run the SCF with PySCF's multigrid integrator "
-                    "(same energy, much faster for hard pseudopotentials); forces and stress use the standard one")
-    ap.add_argument("--spin-polarised", action="store_true", help="pyscf: unrestricted (KUKS) with a polarised initial guess")
+                    "(energy within a few 1e-6 Ha per cell of the standard one; 4-14x faster for the orthogonal cells and "
+                    "6.5x slower for the 1-atom fcc cell in results/pyscf_multigrid_check.txt); forces and stress use "
+                    "the standard one")
+    ap.add_argument("--spin-polarised", action="store_true", help="pyscf: unrestricted (KUKS) with a polarised initial guess. Needs --smearing > 0; "
+                    "magnetic Ni needs 0.005 Ha or less (at the default 0.01 its moment vanishes)")
     ap.add_argument("--init-polarisation", type=float, default=0.2,
                     help="pyscf --spin-polarised: the initial guess has (1+p)/2 of the density spin-up")
     ap.add_argument("--threads", type=int, default=0, help="pyscf, mace: number of threads (0: the library default)")

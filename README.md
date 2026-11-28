@@ -182,7 +182,10 @@ Both LJ runs above give E = -0.07762 eV/atom and V = 36.5108 Å³/atom in 33 FIR
 potentials the elastic tensor is off by default (`--elastic` turns it on), because it costs at least 24 more evaluations (12 strained cells, each with an internal relaxation; 24 for fcc Ar with the `lj` worker).
 `--worker-timeout S` bounds each evaluation (default 3600 s; `inf` for none). `--worker-hello-timeout S` bounds the
 start-up and handshake (default 60 s; MACE downloads its model then; `relax` only). The `pyscf` backend is spin-restricted
-unless `--spin-polarised` is given, so Fe, Co and Ni come out non-magnetic by default. `relax` exits with 0 on success, 1 on usage and argument errors (unknown option or prototype, bad
+unless `--spin-polarised` is given, so Fe, Co and Ni come out non-magnetic by default. With `--spin-polarised` the
+smearing width matters as well: in the recorded study (gth-szv-molopt-sr, 4×4×4 k-points) fcc Ni has 0.63 μB per atom at
+`--smearing 0.005` and no moment at the default 0.01 Ha, so magnetic Ni needs 0.005 Ha or less
+(`results/NiAl_pyscf_convergence.txt`, set 2-smearing). `relax` exits with 0 on success, 1 on usage and argument errors (unknown option or prototype, bad
 value, extra arguments), and 2 on failures while running (unsupported element, a worker that fails), as `search` does.
 
 In the tests, the bridge with the `lj` worker reproduces the native LJ energy, forces and virial to better than 1e-9 (the
@@ -257,6 +260,7 @@ The search (`results/NiAl_mace_run.txt`, `results/NiAl_mace/`):
 
 ```bash
 ./build/atomforge search Ni Al --out results/NiAl_mace --no-ss --no-mc --md-steps 300 --phonons \
+    --worker-log nial_mace_search.log \
     --potential external:"python3 quantum/worker.py mace --model mace-mpa-0-medium.model --threads 4"
 ```
 
