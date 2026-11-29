@@ -17,7 +17,7 @@ they stay true: they pass while the limitation is unchanged and fail, with a mes
 
 | structure | x(Al) | formation energy Ef | above hull | note |
 |---|---|---|---|---|
-| B2 NiAl | 0.50 | **+0.0676** | +0.0746 (full search) | experiment: about −0.6 (README) |
+| B2 NiAl | 0.50 | **+0.0676** | +0.0746 (full search) | calorimetry: −0.685 (README) |
 | L1₁ NiAl | 0.50 | +0.0121 | | lowest equiatomic ordered prototype |
 | L1₀ NiAl | 0.50 | +0.0162 | | |
 | L1₂ Ni₃Al | 0.25 | +0.0334 | | |
@@ -26,8 +26,8 @@ they stay true: they pass while the limitation is unchanged and fail, with a mes
 
 What this shows:
 
-- **Wrong sign and size.** B2 NiAl, the structure NiAl is observed in, is predicted *unbound* by +0.07 eV/atom against about
-  −0.6 experimentally: an error of roughly 0.7 eV/atom. The deepest hull point in the whole search is −0.010 eV/atom.
+- **Wrong sign and size.** B2 NiAl, the structure NiAl is observed in, is predicted *unbound* by +0.07 eV/atom against −0.685
+  by calorimetry (−0.60 to −0.70 across methods; README): an error of about 0.75 eV/atom. The deepest hull point in the whole search is −0.010 eV/atom.
 - **Wrong ordering.** Among the equiatomic ordered phases the EAM puts B2 about 55 meV *above* L1₁ and 51 meV above L1₀.
 - **Spurious "stable" verdicts.** The stability screen is relative to the model's own hull. In `results/NiAl_run.txt` the
   only two candidates it calls `STABLE (on hull, mechanically + thermally …)` are bcc-ordered Al-rich cells (NiAl₃ at
@@ -46,6 +46,13 @@ more than 50 meV), and checks `results/NiAl/report.json` against a fresh computa
 value, and the pin becomes an acceptance test for that backend (planned milestone: DFT / ExternalPotential). Until then a
 failure of `eam_nial` means the EAM failure *changed*, and the message says which README paragraph, which page (this one) and
 which result files to update together.
+
+Both kinds of backend now give Ni–Al the right sign and size through `ExternalPotential` (README, "Ni–Al through the
+bridge"): periodic DFT (PySCF, PBE with GTH pseudopotentials) gives B2 NiAl −0.638 ± 0.008 eV/atom
+(`results/NiAl_pyscf_convergence.txt`), and a MACE foundation model, a machine-learned potential, gives −0.66 eV/atom and
+puts NiAl and L1₂ Ni₃Al on the hull (`results/NiAl_mace_*`). The acceptance test therefore went to the backends rather
+than replacing this pin: `external_mace` asserts the B2 formation energy for MACE, and `eam_nial` stays as it is, because
+it pins the built-in EAM, which has not changed.
 
 ## 2. Other limitations of the model and the search
 

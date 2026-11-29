@@ -1,0 +1,110 @@
+# Date: 2026-11-28T22:36Z. Command: python3 quantum/nial_pyscf_convergence.py --table. atomforge commit e22607c.
+# Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.30GHz), Linux 6.18.44-fc-v880.
+# Formation energies of B2 NiAl (and L1_2 Ni3Al) with periodic DFT through quantum/worker.py pyscf:
+# PBE, GTH-PBE pseudopotentials (Ni q18, Al q3), Gaussian basis sets, Fermi smearing, multigrid SCF, symmetry-reduced k-mesh.
+# --table: every number below is read from results/NiAl_pyscf_convergence.json (100 SCFs); nothing is computed. pyscf 2.15.1, numpy 2.5.5, Python 3.13.18 here.
+# Cells: fcc Ni a = 3.524 (4-atom cubic, spin-polarised), fcc Al a = 4.050 (4-atom cubic), B2 NiAl a = 2.887 (2 atoms),
+# L1_2 Ni3Al a = 3.572 (4 atoms, spin-polarised); experimental lattice constants unless scanned.
+# Ef(F): from the Mermin free energies. Ef(s->0): from E0 = (E + F)/2, the usual zero-smearing estimate.
+# m: magnetic moment per atom. t: wall time of one SCF, energy only.
+
+## 1-cutoff  (NiAl)
+basis                k   sigma    cut  nao      mesh |      Ef(F)   Ef(s->0) |   m(Ni)  m(cmp) |    t(Ni)    t(Al)   t(cmp)
+                            Ha     Ha  cmp       cmp |    eV/atom    eV/atom |  muB/at  muB/at |        s        s        s
+gth-szv-molopt-sr    2   0.005    200   14      37^3 |    -1.6346    -1.6417 |   0.352   0.000 |       45        5        9
+gth-szv-molopt-sr    2   0.005    400   14      51^3 |    -1.6164    -1.6236 |   0.353   0.000 |       69        8       11
+gth-szv-molopt-sr    2   0.005    800   14      71^3 |    -1.6163    -1.6235 |   0.353   0.000 |      123       10       17
+gth-szv-molopt-sr    2   0.005   auto   14      85^3 |    -1.6163    -1.6235 |   0.353   0.000 |      174        5       24
+
+## 2-smearing  (NiAl)
+basis                k   sigma    cut  nao      mesh |      Ef(F)   Ef(s->0) |   m(Ni)  m(cmp) |    t(Ni)    t(Al)   t(cmp)
+                            Ha     Ha  cmp       cmp |    eV/atom    eV/atom |  muB/at  muB/at |        s        s        s
+gth-szv-molopt-sr    4    0.01    400   14      51^3 |    -0.9338    -0.9982 |  -0.000   0.000 |      124       16       15
+gth-szv-molopt-sr    4   0.005    400   14      51^3 |    -0.9808    -0.9923 |   0.630   0.000 |      100       17       17
+gth-szv-molopt-sr    4  0.0025    400   14      51^3 |    -0.9883    -0.9909 |   0.677   0.000 |       86       16       15
+
+## 3-kpoints-szv  (NiAl)
+basis                k   sigma    cut  nao      mesh |      Ef(F)   Ef(s->0) |   m(Ni)  m(cmp) |    t(Ni)    t(Al)   t(cmp)
+                            Ha     Ha  cmp       cmp |    eV/atom    eV/atom |  muB/at  muB/at |        s        s        s
+gth-szv-molopt-sr    2   0.005    400   14      51^3 |    -1.6164    -1.6236 |   0.353   0.000 |       69        8       11
+gth-szv-molopt-sr    4   0.005    400   14      51^3 |    -0.9808    -0.9923 |   0.630   0.000 |      100       17       17
+gth-szv-molopt-sr    6   0.005    400   14      51^3 |    -1.0211    -1.0367 |   0.512   0.000 |      138       40       24
+gth-szv-molopt-sr    8   0.005    400   14      51^3 |    -1.0374    -1.0569 |   0.508   0.000 |      334      187       60
+gth-szv-molopt-sr   10   0.005    400   14      51^3 |    -1.0316    -1.0475 |   0.537   0.000 |      531      313      133
+
+## 4-kpoints-dzvp  (NiAl)
+basis                k   sigma    cut  nao      mesh |      Ef(F)   Ef(s->0) |   m(Ni)  m(cmp) |    t(Ni)    t(Al)   t(cmp)
+                            Ha     Ha  cmp       cmp |    eV/atom    eV/atom |  muB/at  muB/at |        s        s        s
+gth-dzvp-molopt-sr   2   0.005    400   39      51^3 |    -0.9542    -0.9599 |   0.632   0.000 |      259       14       25
+gth-dzvp-molopt-sr   4   0.005    400   39      51^3 |    -0.6527    -0.6745 |   0.698   0.000 |      280       27       33
+gth-dzvp-molopt-sr   6   0.005    400   39      51^3 |    -0.6055    -0.6184 |   0.669   0.000 |      522       61       56
+gth-dzvp-molopt-sr   8   0.005    400   39      51^3 |    -0.6264    -0.6410 |   0.636   0.000 |     1066      237      115
+gth-dzvp-molopt-sr  10   0.005    400   39      51^3 |    -0.6289    -0.6465 |   0.641   0.000 |     1883      343      210
+
+## 5-kpoints-tzvp  (NiAl)
+basis                k   sigma    cut  nao      mesh |      Ef(F)   Ef(s->0) |   m(Ni)  m(cmp) |    t(Ni)    t(Al)   t(cmp)
+                            Ha     Ha  cmp       cmp |    eV/atom    eV/atom |  muB/at  muB/at |        s        s        s
+TZVP-MOLOPT-SR-GTH   4   0.005    400   52      51^3 |    -0.6424    -0.6640 |   0.698   0.000 |      319       32       34
+TZVP-MOLOPT-SR-GTH   6   0.005    400   52      51^3 |    -0.5958    -0.6087 |   0.673   0.000 |      501       67       50
+TZVP-MOLOPT-SR-GTH   8   0.005    400   52      51^3 |    -0.6167    -0.6313 |   0.639   0.000 |      964      269      144
+
+## 6-basis  (NiAl)
+basis                k   sigma    cut  nao      mesh |      Ef(F)   Ef(s->0) |   m(Ni)  m(cmp) |    t(Ni)    t(Al)   t(cmp)
+                            Ha     Ha  cmp       cmp |    eV/atom    eV/atom |  muB/at  muB/at |        s        s        s
+gth-szv-molopt-sr    6   0.005    400   14      51^3 |    -1.0211    -1.0367 |   0.512   0.000 |      138       40       24
+gth-dzvp-molopt-sr   6   0.005    400   39      51^3 |    -0.6055    -0.6184 |   0.669   0.000 |      522       61       56
+TZVP-MOLOPT-SR-GTH   6   0.005    400   52      51^3 |    -0.5958    -0.6087 |   0.673   0.000 |      501       67       50
+TZV2P-MOLOPT-SR-GTH  6   0.005    400   64      51^3 |    -0.5974    -0.6102 |   0.673   0.000 |      596       79       77
+
+## 7-smearing-dzvp  (NiAl)
+basis                k   sigma    cut  nao      mesh |      Ef(F)   Ef(s->0) |   m(Ni)  m(cmp) |    t(Ni)    t(Al)   t(cmp)
+                            Ha     Ha  cmp       cmp |    eV/atom    eV/atom |  muB/at  muB/at |        s        s        s
+gth-dzvp-molopt-sr   8   0.005    400   39      51^3 |    -0.6264    -0.6410 |   0.636   0.000 |     1066      237      115
+gth-dzvp-molopt-sr   8  0.0025    400   39      51^3 |    -0.6369    -0.6402 |   0.647   0.000 |      988      254      137
+
+## B2 NiAl from a spin-polarised start (gth-dzvp-molopt-sr, k=4, sigma=0.005): moment -0.0000 muB per cell, F(unrestricted) - F(restricted) = -2.21e-07 eV per cell
+
+## 8-eos: energy-volume scans (gth-dzvp-molopt-sr, k=6, sigma=0.005 Ha, cut 400 Ha), lattice constant = experiment x 0.98, 0.99, 1, 1.01, 1.02
+# Third-order Birch-Murnaghan fit of E(s->0) per cell. The cubic cells have no internal degrees of freedom,
+# so the minimum is the relaxed structure.
+           a0 (A)  a_exp (A)  B0 (GPa)   E0-E(a_exp)
+                                            meV/atom
+Ni         3.5366      3.524     193.4         -0.98
+Al         4.0383      4.050      76.8         -0.30
+NiAl       2.8951      2.887     154.1         -0.37
+# NiAl: Ef(s->0) relaxed -0.6182 eV/atom, at the experimental lattice constants -0.6184 eV/atom; relaxation changes it by +0.0003 eV/atom
+
+## 8-eos-k8: energy-volume scans (gth-dzvp-molopt-sr, k=8, sigma=0.005 Ha, cut 400 Ha), lattice constant = experiment x 0.98, 0.99, 1, 1.01, 1.02
+# Third-order Birch-Murnaghan fit of E(s->0) per cell. The cubic cells have no internal degrees of freedom,
+# so the minimum is the relaxed structure.
+           a0 (A)  a_exp (A)  B0 (GPa)   E0-E(a_exp)
+                                            meV/atom
+Ni         3.5349      3.524     192.1         -0.78
+Al         4.0379      4.050      77.6         -0.32
+NiAl       2.8942      2.887     154.9         -0.29
+# NiAl: Ef(s->0) relaxed -0.6408 eV/atom, at the experimental lattice constants -0.6410 eV/atom; relaxation changes it by +0.0003 eV/atom
+
+## 9-ni3al  (Ni3Al)
+basis                k   sigma    cut  nao      mesh |      Ef(F)   Ef(s->0) |   m(Ni)  m(cmp) |    t(Ni)    t(Al)   t(cmp)
+                            Ha     Ha  cmp       cmp |    eV/atom    eV/atom |  muB/at  muB/at |        s        s        s
+gth-dzvp-molopt-sr   6   0.005    400   91      63^3 |    -0.4232    -0.4295 |   0.669  -0.000 |      522       61      657
+gth-dzvp-molopt-sr   8   0.005    400   91      63^3 |    -0.4271    -0.4341 |   0.636  -0.000 |     1066      237      963
+gth-dzvp-molopt-sr  10   0.005    400   91      63^3 |    -0.4283    -0.4355 |   0.641  -0.000 |     1883      343     1545
+gth-dzvp-molopt-sr   8  0.0025    400   91      63^3 |    -0.4347    -0.4386 |   0.647   0.186 |      988      254      713
+TZVP-MOLOPT-SR-GTH   6   0.005    400  122      63^3 |    -0.3986    -0.4048 |   0.673   0.000 |      501       67      527
+TZV2P-MOLOPT-SR-GTH  6   0.005    400  148      63^3 |    -0.4006    -0.4068 |   0.673   0.000 |      596       79      632
+
+## 9-ni3al-magnetic  (Ni3Al)
+basis                k   sigma    cut  nao      mesh |      Ef(F)   Ef(s->0) |   m(Ni)  m(cmp) |    t(Ni)    t(Al)   t(cmp)
+                            Ha     Ha  cmp       cmp |    eV/atom    eV/atom |  muB/at  muB/at |        s        s        s
+gth-dzvp-molopt-sr  10  0.0025    400   91      63^3 |    -0.4360    -0.4398 |   0.659   0.184 |     1891      352     1225
+gth-dzvp-molopt-sr   8 0.00125    400   91      63^3 |    -0.4381    -0.4394 |   0.647   0.201 |     1148      222      711
+TZV2P-MOLOPT-SR-GTH  8  0.0025    400  148      63^3 |    -0.4123    -0.4163 |   0.652   0.186 |     1138      249      794
+
+## Best estimates of Ef(s->0), eV/atom: DZVP at 10x10x10 plus the basis correction TZV2P - DZVP; the error
+## bar is the sum of the steps listed (meV per atom).
+# B2 NiAl, sigma 0.005 Ha: -0.6465 +0.0082 (TZV2P - DZVP at 6^3, 0.005 Ha) = -0.6383 +- 0.0080
+#   k 8->10: 5.4, sigma 0.005->0.0025: 0.9, basis TZVP->TZV2P at 6^3, 0.005 Ha: 1.6, cutoff 400->800 Ha (B2 NiAl): 0.1
+# L1_2 Ni3Al, sigma 0.0025 Ha: -0.4398 +0.0224 (TZV2P - DZVP at 8^3, 0.0025 Ha) = -0.4174 +- 0.0040
+#   k 8->10: 1.2, sigma 0.0025->0.00125: 0.7, basis TZVP->TZV2P at 6^3, 0.005 Ha: 1.9, cutoff 400->800 Ha (B2 NiAl): 0.1
+#   for comparison, TZV2P - DZVP at 6^3, 0.005 Ha: +0.0227
