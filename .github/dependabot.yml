@@ -1,0 +1,20 @@
+# Dependency updates for atomforge (SCS CI & Security Standard §3).
+# Pip is not listed: quantum/ and tools/ have Python and shell scripts, but no
+# requirements file, pyproject.toml, Pipfile, or setup.py. The optional PySCF
+# and MACE packages stay version-pinned in .github/workflows/ci.yml.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # Minor and patch updates share one PR. Major bumps stay ungrouped so
+      # each one is reviewed on its own and is never auto-merged.
+      github-actions-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
