@@ -51,10 +51,11 @@ pinned ref and runs `tools/qpuforge_crosscheck.sh`: `atomforge search Cu Au --qu
 `qpuforge analyze designs/alpha1-v11/alpha1_v11.json --materials <it>` must exit 0 and skip all three quantities as
 placeholders, and, when that qpuforge has `materials apply`, the saved chip copy must record the sidecar's SHA-256. It is
 the one check that fails when either repository changes the format alone (decision D3, qpuforge
-`docs/design/q16-materials-ingestion.md`). The job is **non-blocking** (`continue-on-error`); `ci.yml` stays the merge
-gate. The qpuforge ref is the `qpuforge_ref` input of a manual run (Actions → "qpuforge reader cross-check" → Run
-workflow), else the repository variable `QPUFORGE_REF`, else `main`; pin a full commit SHA to reproduce a run. A private
-qpuforge needs a read-only token in the secret `QPUFORGE_READ_TOKEN`. Locally:
+`docs/design/q16-materials-ingestion.md`). The job fails the workflow when the reader fails. On `pull_request` and
+`push` the qpuforge ref is hard-pinned to `9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037` (`9b3b54d`); the job prints that
+resolved ref. A manual run (Actions → "qpuforge reader cross-check" → Run workflow) may override the pin with the
+`qpuforge_ref` input. The repository variable `QPUFORGE_REF` is not used. A private qpuforge needs a read-only token
+in the secret `QPUFORGE_READ_TOKEN`; the checkout does not persist it. Locally:
 
 ```bash
 bash tools/qpuforge_crosscheck.sh build/atomforge ../qpuforge/build/qpuforge ../qpuforge
