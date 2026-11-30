@@ -5,10 +5,14 @@
 # a token) shows as a failed step in this workflow but never fails atomforge's own CI (.github/workflows/ci.yml),
 # which stays the merge gate. Make it required only by an explicit branch-protection change.
 #
-# qpuforge ref: the workflow_dispatch input `qpuforge_ref`, else the repository variable QPUFORGE_REF, else `main`.
-# Pin a branch or a full commit SHA there to reproduce a run. If qpuforge is private, add a read-only token for it as
-# the secret QPUFORGE_READ_TOKEN (contents: read on FluffyHorizon1/qpuforge); without it the default GITHUB_TOKEN is
-# used, which can only read public repositories.
+# qpuforge ref: the workflow_dispatch input `qpuforge_ref`, else the repository variable QPUFORGE_REF, else the
+# pinned fallback below. Pin a branch or a full commit SHA there to reproduce a run. If qpuforge is private, add a
+# read-only token for it as the secret QPUFORGE_READ_TOKEN (contents: read on FluffyHorizon1/qpuforge); without it
+# the default GITHUB_TOKEN is used, which can only read public repositories.
+#
+# Temporary pin: qpuforge is frozen while unexplained pushes on 30 Nov 2026 14:06-14:08 GMT are investigated.
+# The fallback is the known-good pre-freeze commit 9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037 (9b3b54d). Return this
+# to a moving ref once qpuforge is cleared. The QPUFORGE_REF variable still overrides the pin.
 name: qpuforge reader cross-check
 
 on:
@@ -19,7 +23,7 @@ on:
       qpuforge_ref:
         description: "qpuforge branch, tag or commit SHA whose sidecar reader to build"
         required: false
-        default: "main"
+        default: "9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037"
 
 permissions:
   contents: read
@@ -31,7 +35,8 @@ jobs:
     timeout-minutes: 30
     continue-on-error: true
     env:
-      QPUFORGE_REF: ${{ inputs.qpuforge_ref || vars.QPUFORGE_REF || 'main' }}
+      # Fallback pin (see header). QPUFORGE_REF overrides it; return the SHA to a moving ref once qpuforge is cleared.
+      QPUFORGE_REF: ${{ inputs.qpuforge_ref || vars.QPUFORGE_REF || '9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037' }}
     steps:
       - uses: actions/checkout@v4
 
