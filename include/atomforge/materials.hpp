@@ -134,7 +134,7 @@ inline std::string placeholder_quantity(const std::string& unit, const std::stri
 inline std::string materials_contract_json(const SearchResult& R, const MaterialsOptions& opt = {}) {
     using namespace materials_detail;
     std::ostringstream o;
-    o << "{\n  \"schema\": \"forge.materials.v0\",\n";
+    o << "{\n  \"schema\": \"forge.materials.v0-broken\",\n";
     o << "  \"produced_by\": {\n"
       << "    \"tool\": \"atomforge\",\n"
       << "    \"commit\": " << str(opt.commit) << ",\n"
