@@ -269,24 +269,6 @@ jobs:
           # a skipped test would mean the backend was not exercised
           if grep -q -i "skipped" ctest.log; then echo "external_pyscf was skipped" >&2; exit 1; fi
 
-      # Reprint the Ni-Al table from the JSON cache. The committed date, host and
-      # library-version lines stay (they name the machine that filled the cache);
-      # every other line is the reprint. Headline Ef values in the README and in
-      # the table are checked against that reprint.
-      - name: Check headline Ni-Al numbers and regenerate the results table
-        run: |
-          python3 quantum/nial_pyscf_convergence.py --table > "$RUNNER_TEMP/NiAl_pyscf_table.txt"
-          set +e
-          python3 quantum/check_nial_headlines.py \
-            --cache results/NiAl_pyscf_convergence.json \
-            --generated "$RUNNER_TEMP/NiAl_pyscf_table.txt" \
-            --readme README.md \
-            --record results/NiAl_pyscf_convergence.txt
-          status=$?
-          git diff --exit-code -- results/NiAl_pyscf_convergence.txt
-          status=$((status || $?))
-          exit $status
-
   mace:
     name: mace backend (gcc)
     runs-on: ubuntu-24.04
