@@ -331,7 +331,7 @@ at 8×8×8, +0.022 eV/atom. Without the moment, at 6×6×6 and 0.005 Ha, the cor
 it was +0.008. TZVP was not run in the magnetic state, so the basis error term is the last basis step without the
 moment, and the cutoff term is that of B2 NiAl, the only phase whose cutoff was varied:
 
-**L1₂ Ni₃Al, PBE with GTH pseudopotentials, ferromagnetic: Ef = −0.417 ± 0.004 eV/atom** at the experimental lattice
+**L1₂ Ni₃Al, PBE with GTH pseudopotentials, ferromagnetic: Ef = −0.418 ± 0.004 eV/atom** at the experimental lattice
 constant, with the ± built as for B2 NiAl. The lattice constant of Ni₃Al was not scanned.
 
 The moment and its energy agree with published spin-polarised PBE. All-electron PBE at a = 3.568 Å gives 0.77 μB per
