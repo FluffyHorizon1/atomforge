@@ -458,6 +458,12 @@ cell (earlier versions silently dropped pairs for atoms two or more cells away, 
 The cost of building the list grows with that distance, so long simulations should keep positions wrapped; `run_md` wraps atoms
 that drift more than one cell outside the home cell.
 
+## Authorship
+
+87 historical commits on `main` were authored as Claude (`Claude <noreply@anthropic.com>`). Those commits were AI-assisted. That history stays as it is.
+
+Going forward, new commits keep FluffyHorizon1 as author and committer. Bot-made commits carry the trailer `Assisted-by: <bot role> (AI)`. Each pull request body names the bot that wrote it and the bot that signed it off. Review is a `SIGN-OFF: <role> · <sha7> · approve` comment from a different bot.
+
 ## Licence
 
 Copyright (c) 2026 Secured Cyber Solutions Ltd. All rights reserved.
