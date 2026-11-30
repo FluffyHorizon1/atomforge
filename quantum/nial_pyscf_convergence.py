@@ -176,15 +176,16 @@ BEST = {"NiAl": (0.005, (6, 0.005)), "Ni3Al": (0.0025, (8, 0.0025))}
 PHASE = {"NiAl": "B2 NiAl", "Ni3Al": "L1_2 Ni3Al"}
 
 
-def summary(cache):
-    """Best estimate and error bar of each formation energy, from the energies in the cache (nothing is computed).
+def best_estimates(cache):
+    """Formation energy and error bar of each phase, recomputed from the cache.
+
     Best estimate: DZVP at 10x10x10 plus the basis correction TZV2P - DZVP. Error bar: the sum of the k-mesh step
     8 -> 10, the smearing step from the width used to half of it (8x8x8), the basis step TZVP -> TZV2P (6x6x6, 0.005 Ha)
     and the cutoff step 400 -> 800 Ha (SZV, 2x2x2, B2 NiAl, the only cutoff row). It measures numerical convergence
-    within PBE, these pseudopotentials and these basis sets, not their accuracy."""
+    within PBE, these pseudopotentials and these basis sets, not their accuracy. The values are this arithmetic on the
+    cached total energies."""
     cut = [ef_zero(cache, "NiAl", SZV, 2, 0.005, c) for c in (400.0, 800.0)]
-    print("\n## Best estimates of Ef(s->0), eV/atom: DZVP at 10x10x10 plus the basis correction TZV2P - DZVP; the error")
-    print("## bar is the sum of the steps listed (meV per atom).")
+    found = []
     for compound, (sigma, (kb, sb)) in BEST.items():
         terms = {
             "k": (ef_zero(cache, compound, DZVP, 8, sigma), ef_zero(cache, compound, DZVP, 10, sigma)),
@@ -193,19 +194,41 @@ def summary(cache):
             "cutoff": tuple(cut),
         }
         corr = (ef_zero(cache, compound, DZVP, kb, sb), ef_zero(cache, compound, TZV2P, kb, sb))
+        item = {"compound": compound, "phase": PHASE[compound], "sigma": sigma, "kb": kb, "sb": sb, "complete": True}
         if any(v is None for pair in list(terms.values()) + [corr] for v in pair):
-            print("# %s: (incomplete)" % PHASE[compound])
+            item["complete"] = False
+            found.append(item)
             continue
         steps = {name: abs(b - a) for name, (a, b) in terms.items()}
-        c = corr[1] - corr[0]
-        best = terms["k"][1] + c
+        correction = corr[1] - corr[0]
+        item.update({
+            "anchor": terms["k"][1],
+            "correction": correction,
+            "best": terms["k"][1] + correction,
+            "bar": sum(steps.values()),
+            "steps": steps,
+        })
+        alt = (ef_zero(cache, compound, DZVP, 6, 0.005), ef_zero(cache, compound, TZV2P, 6, 0.005))
+        item["alt"] = None if (kb, sb) == (6, 0.005) or None in alt else alt[1] - alt[0]
+        found.append(item)
+    return found
+
+
+def summary(cache):
+    """Print best_estimates(). Kept as its own function so the printed record stays the script's stdout."""
+    print("\n## Best estimates of Ef(s->0), eV/atom: DZVP at 10x10x10 plus the basis correction TZV2P - DZVP; the error")
+    print("## bar is the sum of the steps listed (meV per atom).")
+    for est in best_estimates(cache):
+        if not est["complete"]:
+            print("# %s: (incomplete)" % est["phase"])
+            continue
         print("# %s, sigma %g Ha: %.4f %+.4f (TZV2P - DZVP at %d^3, %g Ha) = %.4f +- %.4f" % (
-            PHASE[compound], sigma, terms["k"][1], c, kb, sb, best, sum(steps.values())))
+            est["phase"], est["sigma"], est["anchor"], est["correction"], est["kb"], est["sb"], est["best"], est["bar"]))
+        steps, sigma = est["steps"], est["sigma"]
         print("#   k 8->10: %.1f, sigma %g->%g: %.1f, basis TZVP->TZV2P at 6^3, 0.005 Ha: %.1f, cutoff 400->800 Ha (B2 NiAl): %.1f"
               % (steps["k"] * 1e3, sigma, sigma / 2, steps["sigma"] * 1e3, steps["basis"] * 1e3, steps["cutoff"] * 1e3))
-        alt = (ef_zero(cache, compound, DZVP, 6, 0.005), ef_zero(cache, compound, TZV2P, 6, 0.005))
-        if (kb, sb) != (6, 0.005) and None not in alt:
-            print("#   for comparison, TZV2P - DZVP at 6^3, 0.005 Ha: %+.4f" % (alt[1] - alt[0]))
+        if est["alt"] is not None:
+            print("#   for comparison, TZV2P - DZVP at 6^3, 0.005 Ha: %+.4f" % est["alt"])
 
 
 def eos_fit(vols, energies):
