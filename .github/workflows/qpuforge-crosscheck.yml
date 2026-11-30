@@ -29,6 +29,10 @@ concurrency:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
 jobs:
   qpuforge-reader:
     name: qpuforge reader reads atomforge's sidecar
@@ -40,7 +44,12 @@ jobs:
     steps:
       - name: Echo resolved qpuforge ref
         run: |
+          pin=9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037
           echo "resolved qpuforge ref: ${QPUFORGE_REF}"
+          if [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] && [ "${QPUFORGE_REF}" != "$pin" ]; then
+            echo "pinned run resolved ${QPUFORGE_REF}, expected ${pin}" >&2
+            exit 1
+          fi
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -54,6 +63,17 @@ jobs:
           path: qpuforge
           token: ${{ secrets.QPUFORGE_READ_TOKEN || github.token }}
           persist-credentials: false
+
+      - name: Require pinned qpuforge SHA
+        run: |
+          pin=9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037
+          actual=$(git -C qpuforge rev-parse HEAD)
+          echo "resolved qpuforge ref: ${QPUFORGE_REF}"
+          echo "checked out qpuforge SHA: ${actual}"
+          if [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] && [ "$actual" != "$pin" ]; then
+            echo "pinned run checked out ${actual}, expected ${pin}" >&2
+            exit 1
+          fi
 
       - name: Install toolchain
         run: |
@@ -86,11 +106,20 @@ jobs:
 
       - name: Cross-check
         run: |
-          echo "atomforge $(git rev-parse HEAD), qpuforge $(git -C qpuforge rev-parse HEAD) (ref $QPUFORGE_REF)" | tee -a "$GITHUB_STEP_SUMMARY"
-          bash tools/qpuforge_crosscheck.sh build/atomforge qpuforge/build/qpuforge qpuforge crosscheck-out | tee crosscheck.txt
-          rc=${PIPESTATUS[0]}
-          { echo '```'; cat crosscheck.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          exit $rc
+          set +e
+          bash tools/qpuforge_crosscheck.sh build/atomforge qpuforge/build/qpuforge qpuforge crosscheck-out >crosscheck.txt
+          rc=$?
+          set -e
+          cat crosscheck.txt
+          {
+            echo '```'
+            cat crosscheck.txt
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+          ref_line="atomforge $(git rev-parse HEAD), qpuforge $(git -C qpuforge rev-parse HEAD) (ref ${QPUFORGE_REF})"
+          echo "$ref_line"
+          echo "$ref_line" >>"$GITHUB_STEP_SUMMARY"
+          exit "$rc"
 
       - name: Upload cross-check output
         if: always()
@@ -98,4 +127,4 @@ jobs:
         with:
           name: qpuforge-crosscheck
           path: crosscheck-out
-          if-no-files-found: ignore
+          if-no-files-found: warn
