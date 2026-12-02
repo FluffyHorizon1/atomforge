@@ -3,6 +3,14 @@
 ## [Unreleased]
 
 ### Added
+- CI: the report-only `coverage (gcc)` job in `.github/workflows/ci.yml` is a separate gcc Debug
+  build with `--coverage` at `-O0` (no sanitizers), runs `ctest -LE smoke -j2` including tests
+  labelled `slow`, captures lcov (excluding `/usr`, `tests` and third-party paths), writes
+  `lcov --summary` to the job step summary, and uploads `coverage.info` plus the genhtml report
+  as an artifact. The job has `continue-on-error: true` and no coverage threshold, so it never
+  gates a merge. Per-test CTest `TIMEOUT` values (sized for the project's usual `-O3` binaries)
+  are raised to the job's 1200 s ctest cap. Workflow permissions stay `contents: read`; artifact
+  upload uses the Actions runtime token. Existing jobs are unchanged.
 - Ni–Al through the bridge. Recorded MACE runs (`results/NiAl_mace_mpa0_relax.txt`, `results/NiAl_mace_mp0_relax.txt`,
   `results/NiAl_mace_run.txt`, `results/NiAl_mace/`; `quantum/run_nial_mace.sh`): fcc Ni, fcc Al, B2 NiAl and L1₂ Ni₃Al
   relaxed with elastic constants and phonons for two models, and a reduced `search Ni Al` with its hull. Periodic DFT

@@ -176,12 +176,22 @@ jobs:
         working-directory: build
         run: ctest --output-on-failure --timeout 1200
 
-  # gcov/lcov line, function and branch coverage of the headers and CLI,
-  # uploaded as an HTML report artifact. Report only; no threshold gate.
+
+  # Report-only gcc coverage. Separate from the sanitizer jobs: Debug +
+  # --coverage at -O0, no -fsanitize. A small compiler wrapper appends those
+  # flags so they win over the project's baked-in -O3. ctest includes tests
+  # labelled `slow` and excludes `smoke` (none are labelled smoke today).
+  # lcov drops /usr, tests and third-party paths. The line/function summary
+  # goes to the step summary, and coverage.info plus the genhtml tree are
+  # uploaded as an artifact. No threshold; continue-on-error so this job
+  # never gates a merge. Workflow permissions stay contents: read;
+  # upload-artifact uses the Actions runtime token, not a GITHUB_TOKEN write
+  # grant.
   coverage:
     name: coverage (gcc)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    continue-on-error: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -202,36 +212,79 @@ jobs:
           if [ "$ok" != 1 ]; then echo "apt-get update failed after retries" >&2; exit 100; fi
           sudo apt-get -o Acquire::Retries=5 install -y cmake ninja-build g++ lcov
 
-      - name: Configure (--coverage)
+      - name: Configure (--coverage -O0)
         run: |
+          wrap="$RUNNER_TEMP/gxx-cov"
+          mkdir -p "$wrap"
+          cat > "$wrap/g++" << 'WRAP'
+          #!/bin/bash
+          exec /usr/bin/g++ "$@" --coverage -O0 -fprofile-update=atomic
+          WRAP
+          chmod +x "$wrap/g++"
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-            -DCMAKE_CXX_COMPILER=g++ \
-            -DATOMFORGE_NATIVE=OFF \
-            -DCMAKE_CXX_FLAGS="--coverage -fprofile-update=atomic"
+            -DCMAKE_CXX_COMPILER="$wrap/g++" \
+            -DATOMFORGE_NATIVE=OFF
 
       - name: Build
         run: cmake --build build --parallel
 
       - name: Test
         working-directory: build
-        run: ctest --output-on-failure --timeout 1200
+        run: |
+          # -O0 coverage binaries are slower than the project's -O3 TIMEOUT values.
+          python3 << 'PY'
+          from pathlib import Path
+          p = Path("CTestTestfile.cmake")
+          marker = "# coverage-o0-timeouts"
+          text = p.read_text()
+          if marker not in text:
+              p.write_text(
+                  text
+                  + "\n"
+                  + marker
+                  + "\n"
+                  + "get_property(_cov_tests DIRECTORY PROPERTY TESTS)\n"
+                  + "foreach(_t ${_cov_tests})\n"
+                  + "  set_tests_properties(${_t} PROPERTIES TIMEOUT 1200)\n"
+                  + "endforeach()\n"
+              )
+          print("relaxed per-test TIMEOUT to 1200s")
+          PY
+          ctest -LE smoke -j2 --output-on-failure --timeout 1200
 
       - name: Collect coverage
+        if: always()
         run: |
-          lcov --capture --directory build --output-file build/coverage.info \
+          set -euo pipefail
+          IGNORE=mismatch,negative,inconsistent,unsupported,unused,empty,gcov
+          lcov --capture --directory build --output-file build/coverage.raw.info \
             --rc branch_coverage=1 \
-            --ignore-errors mismatch,negative,inconsistent,unsupported \
-            --include "$GITHUB_WORKSPACE/include/*" --include "$GITHUB_WORKSPACE/src/*"
+            --ignore-errors "$IGNORE" \
+            --gcov-tool gcov
+          lcov --remove build/coverage.raw.info \
+            '/usr/*' '*/tests/*' '*/third-party/*' '*/third_party/*' \
+            --output-file build/coverage.info \
+            --rc branch_coverage=1 \
+            --ignore-errors "$IGNORE"
           genhtml build/coverage.info --output-directory build/coverage-html \
-            --rc branch_coverage=1 --ignore-errors inconsistent,unsupported
-          lcov --summary build/coverage.info --rc branch_coverage=1 \
-            --ignore-errors inconsistent,unsupported | tee -a "$GITHUB_STEP_SUMMARY"
+            --rc branch_coverage=1 \
+            --ignore-errors "$IGNORE"
+          {
+            echo "## Coverage (gcc, report only)"
+            echo
+            echo '```'
+            lcov --summary build/coverage.info --rc branch_coverage=1 --ignore-errors "$IGNORE"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload coverage report
+        if: always() && hashFiles('build/coverage.info') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: atomforge-coverage-html
-          path: build/coverage-html
+          name: atomforge-coverage
+          path: |
+            build/coverage.info
+            build/coverage-html
           if-no-files-found: error
 
   # The optional quantum backends of quantum/worker.py, end to end through ExternalPotential. The other jobs do not
