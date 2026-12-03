@@ -4,9 +4,10 @@
 // commit f64238f, section 3.2), plus one additive optional block (`atomforge_computed`) that the contract
 // allows on v0 ("Additive optional fields stay on v0").
 //
-// What is REAL (computed by atomforge's EAM energy model from a SearchResult):
+// What is REAL (computed from a SearchResult by the search's potential: the Zhou04 EAM unless another was chosen):
 //   produced_by, system, structures_ref, and atomforge_computed (elemental references, hull phases:
-//   energies, formation energies, cell lengths/angles, Born elastic constants).
+//   energies, formation energies, cell lengths/angles, Born elastic constants). atomforge_computed.fidelity
+//   says what kind of potential that was (method_text below).
 // What is a PLACEHOLDER (atomforge cannot compute it today): quantities.Q_dielectric,
 //   quantities.loss_tangent, quantities.junction_gap_ueV. These carry value=null, status="placeholder"
 //   and are listed in the top-level `placeholders` array. No physics number is invented for them;
@@ -127,6 +128,29 @@ inline std::string placeholder_quantity(const std::string& unit, const std::stri
     return o.str();
 }
 
+// What the sidecar says about the method behind the numbers. The EAM wording is the original, byte for byte; the other
+// potentials get their own, so that a run through an ML or DFT worker is never labelled classical EAM.
+struct MethodText { std::string fidelity, caveat, placeholder_reason; };
+inline MethodText method_text(const std::string& potential) {
+    const std::string tail = "it has no dielectric-loss model. Do not use this value.";
+    if (potential == "Zhou04-EAM")
+        return {"classical-eam",
+                "Classical EAM results, not DFT. Not a QPU-stack dielectric calculation and not valid as DFT input without verification (see results/NiAl for an EAM failure case).",
+                "atomforge computes structures and energies with an analytic EAM potential; it has no dielectric-loss model, "
+                "and EAM cannot represent O, N or Si. Do not use this value."};
+    if (potential.rfind("LJ(", 0) == 0)
+        return {"classical-lj", "Lennard-Jones pair-potential results (a test and reference model), not DFT. Not a QPU-stack dielectric calculation.",
+                "atomforge computes structures and energies, in this run with a Lennard-Jones pair potential; " + tail};
+    if (potential.rfind("external:", 0) == 0)
+        return {"external",
+                "Results from an external worker through ExternalPotential (docs/EXTERNAL_PROTOCOL.md), named in `method`. Their fidelity "
+                "is that of the worker's backend and settings (DFT, a machine-learned potential or a classical model), which atomforge "
+                "does not check. Not a QPU-stack dielectric calculation.",
+                "atomforge computes structures and energies, in this run through an external worker; " + tail};
+    return {"unknown", "Results from the potential named in `method`, whose fidelity atomforge does not know. Not a QPU-stack dielectric calculation.",
+            "atomforge computes structures and energies; " + tail};
+}
+
 } // namespace materials_detail
 
 // Serialise the forge.materials.v0 sidecar for a finished search. Deterministic for a fixed
@@ -146,17 +170,16 @@ inline std::string materials_contract_json(const SearchResult& R, const Material
       << "    \"format_notes\": \"POSCAR in Å, extxyz energy in eV (total), report energies in eV/atom\"\n  },\n";
 
     // --- contract quantities: all three are placeholders today -----------------------------------
-    const std::string eam_reason = "atomforge computes structures and energies with an analytic EAM potential; it has no dielectric-loss model, "
-                                   "and EAM cannot represent O, N or Si. Do not use this value.";
+    const MethodText mt = method_text(R.potential);
     o << "  \"quantities\": {\n";
     o << "    \"Q_dielectric\": "
       << placeholder_quantity("dimensionless", "\"ChipDesign.materials.Q_dielectric\"",
-                              "      \"conditions\": {\"T_K\": null, \"f_GHz\": null},\n", "3000000", eam_reason)
+                              "      \"conditions\": {\"T_K\": null, \"f_GHz\": null},\n", "3000000", mt.placeholder_reason)
       << ",\n";
     o << "    \"loss_tangent\": "
       << placeholder_quantity("dimensionless", "null",
                               "      \"relation\": \"If the uniform-loss model in device.hpp holds, Q_dielectric = 1 / loss_tangent.\",\n",
-                              "null", eam_reason)
+                              "null", mt.placeholder_reason)
       << ",\n";
     o << "    \"junction_gap_ueV\": "
       << placeholder_quantity("ueV", "\"ChipDesign.materials.junction_gap_ueV\"", "", "180",
@@ -171,9 +194,16 @@ inline std::string materials_contract_json(const SearchResult& R, const Material
     o << "  \"atomforge_computed\": {\n"
       << "    \"status\": \"computed\",\n"
       << "    \"method\": " << str(R.potential) << ",\n"
-      << "    \"fidelity\": \"classical-eam\",\n"
+      << "    \"fidelity\": " << str(mt.fidelity) << ",\n"
       << "    \"units\": {\"energy\": \"eV/atom\", \"volume\": \"A^3/atom\", \"length\": \"A\", \"angle\": \"deg\", \"elastic\": \"GPa\"},\n"
-      << "    \"caveat\": \"Classical EAM results, not DFT. Not a QPU-stack dielectric calculation and not valid as DFT input without verification (see results/NiAl for an EAM failure case).\",\n";
+      << "    \"caveat\": " << str(mt.caveat) << ",\n";
+    // Only for a pair the potential is documented to get wrong (eam_limits.hpp); the verdicts below then end in the suffix.
+    if (R.known_failure) {
+        const KnownFailure& k = *R.known_failure;
+        o << "    \"known_failure\": {\"id\": " << str(k.id) << ", \"system\": " << str(k.system) << ", \"summary\": " << str(k.summary)
+          << ", \"doc\": " << str(kEamLimitsDoc) << ", \"use_instead\": " << str(kKnownFailureUseInstead)
+          << ", \"verdict_suffix\": " << str(kKnownFailureSuffix) << "},\n";
+    }
 
     o << "    \"references\": {\n";
     const std::string elA = R.A, elB = R.B;

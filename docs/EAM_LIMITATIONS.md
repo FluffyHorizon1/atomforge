@@ -39,13 +39,15 @@ What this shows:
 
 `eam_nial` pins B2 Ef (+0.0676 ± 0.002), the lowest prototype (−0.0092, L1₂ NiAl₃), the equiatomic ordering and the
 prototype-only hull, states the failure as inequalities (Ef > 0, more than 0.5 eV from experiment, no prototype binding by
-more than 50 meV), and checks `results/NiAl/report.json` against a fresh computation. It runs in well under a second
-(prototypes only: no Monte Carlo, no screening), so it is in the default `ctest`.
+more than 50 meV), and checks the ordered prototypes in `results/NiAl/report.json`, B2 among them, against a fresh
+computation. It runs in well under a second (prototypes only: no Monte Carlo, no screening), so it is in the default
+`ctest`. The record's solid-solution and Monte Carlo entries are not checked: random orderings and annealing amplify
+floating-point differences between builds, and the record was made by a `-march=native` build (the CLI's flags in its
+commit). A portable build of today's code gives the same prototypes and the same seven verdicts, but puts MC-bcc NiAl₃ at
+−11.2 instead of −10.4 meV/atom.
 
-**When a DFT or ML backend makes Ni–Al work**, this test is the one to invert: B2 NiAl Ef should land near the experimental
-value, and the pin becomes an acceptance test for that backend (planned milestone: DFT / ExternalPotential). Until then a
-failure of `eam_nial` means the EAM failure *changed*, and the message says which README paragraph, which page (this one) and
-which result files to update together.
+A failure of `eam_nial` means the EAM failure *changed*, and the message says which README paragraph, which page (this
+one), which result files and which code (the flag below) to update together.
 
 Both kinds of backend now give Ni–Al the right sign and size through `ExternalPotential` (README, "Ni–Al through the
 bridge"): periodic DFT (PySCF, PBE with GTH pseudopotentials) gives B2 NiAl −0.638 ± 0.008 eV/atom
@@ -53,6 +55,27 @@ bridge"): periodic DFT (PySCF, PBE with GTH pseudopotentials) gives B2 NiAl −0
 puts NiAl and L1₂ Ni₃Al on the hull (`results/NiAl_mace_*`). The acceptance test therefore went to the backends rather
 than replacing this pin: `external_mace` asserts the B2 formation energy for MACE, and `eam_nial` stays as it is, because
 it pins the built-in EAM, which has not changed.
+
+### Flagged, not refused
+
+A Ni–Al run with the built-in EAM still runs, and says what it is (`include/atomforge/eam_limits.hpp`):
+
+- `atomforge search Ni Al` and `atomforge relax <prototype> Ni Al`, with the elements in either order, print a warning on
+  stderr before they start. It names this page and the route that does work, `--potential external:<worker command>`
+  with a DFT or ML worker. `search` repeats it in one line after the results table. Standard output is unchanged apart
+  from the verdicts.
+- Every stability verdict ends in `(EAM known failure; not evidence)`, for example `STABLE (on hull, mechanically +
+  thermally stable) (EAM known failure; not evidence)`. The part before the suffix is the verdict as before.
+- `report.json` has a top-level `known_failure` object after `potential`, with `id` (`zhou04-eam:Ni-Al`), `system`,
+  `summary`, `doc` (this page), `use_instead` and `verdict_suffix`. The materials sidecar has the same object inside
+  `atomforge_computed`. A report or sidecar of any other run has no `known_failure` key and is unchanged.
+- The flag goes by the potential (`Potential::name()`), so Ni–Al through `--potential external:...` or `--potential lj`
+  is not flagged, and neither are the elemental metals Ni and Al.
+
+The verdicts are marked rather than reworded, so a reader that matches `STABLE` at the start of a verdict still works; the
+suffix and the `known_failure` object say that it is not evidence. `eam_known_failure` (`ctest -L eam`) checks the library,
+`report.json`, the sidecar and the CLI, with Cu–Au, single elements and Ni–Al through `--potential lj` as runs that must
+stay unflagged.
 
 ## 2. Other limitations of the model and the search
 

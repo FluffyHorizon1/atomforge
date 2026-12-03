@@ -19,7 +19,7 @@ By contributing, you confirm that you have the right to submit the change and th
 
 ## Build and test
 
-Current `main` builds the CLI only. There is no CTest suite on `main` yet (that work lives on unmerged branches such as `chore/atomforge-tests-suite` and `ci/actions-ctest`).
+The CLI and the CTest suite (`tests/`) build together.
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
@@ -28,7 +28,8 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 ./build/atomforge search Cu Au      # full binary search -> results/CuAu/
 ```
 
-Please run `./build/atomforge validate` before opening a pull request. If your branch also has the CTest suite:
+Please run `./build/atomforge validate` and the test suite before opening a pull request (README, "Testing", lists the
+groups and their labels; `ctest -LE slow` is the quick subset):
 
 ```bash
 ctest --test-dir build --output-on-failure

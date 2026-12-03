@@ -376,3 +376,5 @@ jobs:
           ctest -L mace --output-on-failure --timeout 900 | tee ctest.log
           grep -q "100% tests passed" ctest.log
           if grep -q -i "skipped" ctest.log; then echo "external_mace was skipped" >&2; exit 1; fi
+          # The measured lattice constants and formation energies, a record of the variation between hosts (#41).
+          grep -E " a = | formation energy " Testing/Temporary/LastTest.log || true

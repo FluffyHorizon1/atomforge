@@ -129,7 +129,7 @@ if(ATOMFORGE_BUILD_TESTS)
   if(ATOMFORGE_NATIVE)
     target_compile_options(test_materials_contract PRIVATE -march=native)
   endif()
-  foreach(group schema placeholders determinism roundtrip)
+  foreach(group schema placeholders determinism roundtrip method)
     add_test(NAME materials_${group} COMMAND test_materials_contract ${group})
     set_tests_properties(materials_${group} PROPERTIES LABELS "materials;unit" TIMEOUT 120)
   endforeach()
@@ -167,12 +167,18 @@ if(ATOMFORGE_BUILD_TESTS)
   set_tests_properties(eam_nial PROPERTIES LABELS "physics eam" TIMEOUT 300)
   add_test(NAME eam_scope COMMAND test_eam_limits eam_scope)
   set_tests_properties(eam_scope PROPERTIES LABELS "unit eam" TIMEOUT 120)
+  # The flag on a Ni-Al run with the EAM (include/atomforge/eam_limits.hpp): library, report.json, sidecar, and the CLI's
+  # warning, so it needs the executable's path.
+  add_test(NAME eam_known_failure COMMAND test_eam_limits eam_known_failure $<TARGET_FILE:atomforge_cli>)
+  set_tests_properties(eam_known_failure PROPERTIES LABELS "cli eam" TIMEOUT 300)
 endif()
 
 # Headline Ni-Al numbers. nial_results_best is Python and the JSON only, so it runs in every job.
 # nial_results_table and nial_results_scf need PySCF and exit 77 without it (CTest skip). The existing
 # pyscf job runs `ctest -L pyscf` and fails if a labelled test is skipped, so those two run there.
-if(ATOMFORGE_BUILD_TESTS)
+# All three are registered only when a Python 3 interpreter is found; they run `python3` from PATH.
+find_package(Python3 QUIET COMPONENTS Interpreter)
+if(ATOMFORGE_BUILD_TESTS AND Python3_Interpreter_FOUND)
   set(_nial_results ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_nial_results.py)
   add_test(NAME nial_results_table COMMAND python3 ${_nial_results} table)
   set_tests_properties(nial_results_table PROPERTIES LABELS "pyscf" TIMEOUT 180 SKIP_RETURN_CODE 77
