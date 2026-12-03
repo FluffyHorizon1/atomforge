@@ -38,10 +38,10 @@ jobs:
       # Fallback pin (see header). QPUFORGE_REF overrides it; return the SHA to a moving ref once qpuforge is cleared.
       QPUFORGE_REF: ${{ inputs.qpuforge_ref || vars.QPUFORGE_REF || '9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check out qpuforge (${{ env.QPUFORGE_REF }})
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: FluffyHorizon1/qpuforge
           ref: ${{ env.QPUFORGE_REF }}
