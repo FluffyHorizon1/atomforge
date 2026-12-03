@@ -1,5 +1,5 @@
-# Date: 2026-11-28T22:36Z. Command: python3 quantum/nial_pyscf_convergence.py --table. atomforge commit e22607c.
-# Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.30GHz), Linux 6.18.44-fc-v880.
+# Date: 2026-12-03T13:02Z. Command: python3 quantum/nial_pyscf_convergence.py --table. atomforge commit ff5b609.
+# Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.10GHz), Linux 6.18.44-fc-v1157.
 # Formation energies of B2 NiAl (and L1_2 Ni3Al) with periodic DFT through quantum/worker.py pyscf:
 # PBE, GTH-PBE pseudopotentials (Ni q18, Al q3), Gaussian basis sets, Fermi smearing, multigrid SCF, symmetry-reduced k-mesh.
 # --table: every number below is read from results/NiAl_pyscf_convergence.json (100 SCFs); nothing is computed. pyscf 2.15.1, numpy 2.5.5, Python 3.13.18 here.
@@ -100,6 +100,15 @@ basis                k   sigma    cut  nao      mesh |      Ef(F)   Ef(s->0) |  
 gth-dzvp-molopt-sr  10  0.0025    400   91      63^3 |    -0.4360    -0.4398 |   0.659   0.184 |     1891      352     1225
 gth-dzvp-molopt-sr   8 0.00125    400   91      63^3 |    -0.4381    -0.4394 |   0.647   0.201 |     1148      222      711
 TZV2P-MOLOPT-SR-GTH  8  0.0025    400  148      63^3 |    -0.4123    -0.4163 |   0.652   0.186 |     1138      249      794
+
+## 8-eos-ni3al: energy-volume scans (gth-dzvp-molopt-sr, k=6, sigma=0.0025 Ha, cut 400 Ha), lattice constant = experiment x 0.98, 0.99, 1, 1.01, 1.02
+# Third-order Birch-Murnaghan fit of E(s->0) per cell. The cubic cells have no internal degrees of freedom,
+# so the minimum is the relaxed structure.
+           a0 (A)  a_exp (A)  B0 (GPa)   E0-E(a_exp)
+                                            meV/atom
+Ni     (not computed)
+Al     (not computed)
+Ni3Al  (not computed)
 
 ## Best estimates of Ef(s->0), eV/atom: DZVP at 10x10x10 plus the basis correction TZV2P - DZVP; the error
 ## bar is the sum of the steps listed (meV per atom).
