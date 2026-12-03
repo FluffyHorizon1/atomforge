@@ -11,6 +11,7 @@
 #include "atomforge/atomforge.hpp"
 #include "atomforge/external.hpp"
 #include "atomforge/lj.hpp"
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -18,6 +19,7 @@
 #include <random>
 #include <string>
 #include <thread>
+#include <vector>
 #include <fcntl.h>
 #include <poll.h>
 #include <clocale>
@@ -595,13 +597,38 @@ static void test_external_search() {
 
 // ---------------------------------------------------------------- the CLI path
 static std::string g_cli;
-static int run(const std::string& cmd, std::string& out) {
+static int run(const std::vector<std::string>& args, std::string& out) {
     out.clear();
-    FILE* fp = popen((cmd + " 2>&1").c_str(), "r");
-    if (!fp) return 127;
-    char buf[512];
-    while (std::fgets(buf, sizeof buf, fp)) out += buf;
-    const int st = pclose(fp);
+    if (args.empty() || args[0].empty()) return 127;
+    std::vector<char*> av;
+    av.reserve(args.size() + 1);
+    for (const std::string& a : args) av.push_back(const_cast<char*>(a.c_str()));
+    av.push_back(nullptr);
+    int fds[2];
+    if (::pipe(fds) != 0) return 127;
+    const pid_t pid = ::fork();
+    if (pid < 0) { ::close(fds[0]); ::close(fds[1]); return 127; }
+    if (pid == 0) {
+        ::close(fds[0]);
+        if (::dup2(fds[1], STDOUT_FILENO) < 0 || ::dup2(fds[1], STDERR_FILENO) < 0) ::_exit(127);
+        if (fds[1] != STDOUT_FILENO && fds[1] != STDERR_FILENO) ::close(fds[1]);
+        ::execvp(av[0], av.data());
+        ::_exit(127);
+    }
+    ::close(fds[1]);
+    char buf[4096];
+    for (;;) {
+        const ssize_t n = ::read(fds[0], buf, sizeof buf);
+        if (n > 0) out.append(buf, static_cast<std::size_t>(n));
+        else if (n == 0) break;
+        else if (errno != EINTR) break;
+    }
+    ::close(fds[0]);
+    int st = 0;
+    for (;;) {
+        if (::waitpid(pid, &st, 0) == pid) break;
+        if (errno != EINTR) return 127;
+    }
     return WIFEXITED(st) ? WEXITSTATUS(st) : 128;
 }
 static double field(const std::string& out, const char* key) {
@@ -612,22 +639,25 @@ static void test_external_cli_args() {
     std::puts("[external_cli_args] relax --potential argument and failure exit codes (no python3 needed)");
     if (g_cli.empty()) { std::puts("  SKIP: no atomforge path given"); g_skip = true; return; }
     std::string c;
-    const std::string cli = "/usr/bin/timeout 60s '" + g_cli + "'";
-    const std::string base = cli + " relax A1 Ar --volume 40 --no-elastic";
+    auto invoke = [&](std::vector<std::string> tail) {
+        std::vector<std::string> args{"/usr/bin/timeout", "60s", g_cli};
+        args.insert(args.end(), tail.begin(), tail.end());
+        return run(args, c);
+    };
     // Exit codes without python3: 1 for usage / argument errors, 2 for failures while running.
-    int sc = run(base + " --potential bogus", c);
+    int sc = invoke({"relax", "A1", "Ar", "--volume", "40", "--no-elastic", "--potential", "bogus"});
     CHECK(sc == 1 && c.find("unknown --potential") != std::string::npos, "bogus spec (a bad value): status %d", sc);
-    sc = run(base + " --potential lj:1,2", c);
+    sc = invoke({"relax", "A1", "Ar", "--volume", "40", "--no-elastic", "--potential", "lj:1,2"});
     CHECK(sc == 1 && c.find("lj:EPS,SIGMA,RC") != std::string::npos, "malformed lj spec: status %d", sc);
-    sc = run(cli + " relax A1 Ar --potential lj", c);
+    sc = invoke({"relax", "A1", "Ar", "--potential", "lj"});
     CHECK(sc == 2 && c.find("--volume") != std::string::npos, "element without a reference volume: status %d", sc);
-    sc = run(cli + " relax L1_2 Cu Xx", c);
+    sc = invoke({"relax", "L1_2", "Cu", "Xx"});
     CHECK(sc == 2 && c.find("no parameters for Xx") != std::string::npos, "unsupported element: status %d '%s'", sc, c.c_str());
-    sc = run(cli + " relax L1_2 Cu Au extra", c);
+    sc = invoke({"relax", "L1_2", "Cu", "Au", "extra"});
     CHECK(sc == 1 && c.find("unexpected argument extra") != std::string::npos, "extra argument: status %d", sc);
-    sc = run(cli + " relax A1 Cu --fmax nope", c);
+    sc = invoke({"relax", "A1", "Cu", "--fmax", "nope"});
     CHECK(sc == 1 && c.find("--fmax expects") != std::string::npos, "bad option value: status %d", sc);
-    sc = run(base + " --potential external:true --worker-log /nonexistent-atomforge-dir/w.log", c);
+    sc = invoke({"relax", "A1", "Ar", "--volume", "40", "--no-elastic", "--potential", "external:true", "--worker-log", "/nonexistent-atomforge-dir/w.log"});
     CHECK(sc == 2 && c.find("cannot open worker log") != std::string::npos, "unusable --worker-log: status %d '%s'", sc, c.c_str());
 }
 
@@ -635,20 +665,24 @@ static void test_external_cli() {
     std::puts("[external_cli] atomforge relax --potential external:\"python3 quantum/worker.py lj\" matches --potential lj");
     if (g_cli.empty()) { std::puts("  SKIP: no atomforge path given"); g_skip = true; return; }
     std::string a, b, c;
-    const std::string base = "/usr/bin/timeout 60s '" + g_cli + "' relax A1 Ar --volume 40 --no-elastic";
+    auto invoke = [&](std::string& out, std::vector<std::string> tail, const char* limit = "60s") {
+        std::vector<std::string> args{"/usr/bin/timeout", limit, g_cli};
+        args.insert(args.end(), tail.begin(), tail.end());
+        return run(args, out);
+    };
     if (!have_python()) return;
     int sc = 0;
 
-    const int sa = run(base + " --potential lj", a);
-    const int sb = run(base + " --potential \"external:" + lj_command() + "\" --worker-log '" + log_path("cli") + "'", b);
+    const int sa = invoke(a, {"relax", "A1", "Ar", "--volume", "40", "--no-elastic", "--potential", "lj"});
+    const int sb = invoke(b, {"relax", "A1", "Ar", "--volume", "40", "--no-elastic", "--potential", "external:" + lj_command(), "--worker-log", log_path("cli")});
     std::printf("%s%s", a.c_str(), b.c_str());
     CHECK(sa == 0 && sb == 0, "exit status %d / %d", sa, sb);
     CHECK(b.find("potential: external:lj(") != std::string::npos && b.find("worker evaluations") != std::string::npos, "external run output");
     const double ea = field(a, "E = "), eb = field(b, "E = "), va = field(a, "V = "), vb = field(b, "V = ");
     CHECK(std::abs(ea - eb) < 1e-12 && std::abs(va - vb) < 1e-12 && ea < -0.07, "E %.6f vs %.6f, V %.4f vs %.4f", ea, eb, va, vb);
-    sc = run(base + " --potential external:/nonexistent/worker", c);
+    sc = invoke(c, {"relax", "A1", "Ar", "--volume", "40", "--no-elastic", "--potential", "external:/nonexistent/worker"});
     CHECK(sc == 2 && c.find("error:") != std::string::npos && c.find("exit status 127") != std::string::npos, "missing worker: status %d '%s'", sc, c.c_str());
-    sc = run(base + " --worker-timeout inf --potential \"external:" + lj_command() + "\"", c);
+    sc = invoke(c, {"relax", "A1", "Ar", "--volume", "40", "--no-elastic", "--worker-timeout", "inf", "--potential", "external:" + lj_command()});
     CHECK(sc == 0, "--worker-timeout inf: status %d", sc);
 
     // atomforge killed (Ctrl-C = SIGINT, or SIGKILL) while the worker is busy: the worker must not outlive it. Once with
@@ -658,10 +692,9 @@ static void test_external_cli() {
         const char* sig = k.sig;
         const std::string pf = log_path("orphan") + "." + sig + (k.shell ? ".sh" : "") + ".pid";
         std::remove(pf.c_str());
-        // \$\$: escaped for the popen shell's double quotes, so that the worker's own shell expands it (to the pid that
-        // then execs sleep)
-        const std::string worker = k.shell ? "sh -c 'echo \\$\\$ > " + pf + "; exec sleep 30'" : lj_command("--fault hang --pid-file " + pf);
-        sc = run(std::string("/usr/bin/timeout -s ") + sig + " 2 '" + g_cli + "' relax A1 Ar --volume 40 --potential \"external:" + worker + "\"", c);
+        // $$ is the worker shell's own pid; that shell then replaces itself with sleep.
+        const std::string worker = k.shell ? "sh -c 'echo $$ > " + pf + "; exec sleep 30'" : lj_command("--fault hang --pid-file " + pf);
+        sc = run({"/usr/bin/timeout", "-s", sig, "2", g_cli, "relax", "A1", "Ar", "--volume", "40", "--potential", "external:" + worker}, c);
         const long wpid = read_pid(pf);
         const bool gone = wpid > 0 && wait_dead(wpid, 5);
         std::printf("  SIG%s to atomforge mid-%s (%s worker): status %d, worker pid %ld %s\n", sig, k.shell ? "handshake" : "evaluation",
@@ -673,8 +706,8 @@ static void test_external_cli() {
 
     // search end to end through the worker (reduced: one prototype, no solid solutions or MC, Gamma-only phonons)
     const std::string dir = log_path("cli_search") + ".d";
-    sc = run("/usr/bin/timeout 120s '" + g_cli + "' search Ar Kr --potential \"external:" + lj_command() + "\" --volume 38,38"
-             " --prototypes L1_2 --no-ss --no-mc --md-steps 20 --phonon-supercell 1 --out '" + dir + "'", c);
+    sc = invoke(c, {"search", "Ar", "Kr", "--potential", "external:" + lj_command(), "--volume", "38,38",
+                    "--prototypes", "L1_2", "--no-ss", "--no-mc", "--md-steps", "20", "--phonon-supercell", "1", "--out", dir}, "120s");
     std::ifstream rf(dir + "/report.json");
     std::stringstream rs; rs << rf.rdbuf();
     const std::string rep = rs.str();
@@ -687,9 +720,9 @@ static void test_external_cli() {
     try { (void)json::parse(rep); } catch (const std::exception&) { ok = false; }
     CHECK(ok, "report.json is not valid JSON");
     std::filesystem::remove_all(dir);
-    sc = run("'" + g_cli + "' search Ar Kr --potential lj", c);
+    sc = run({g_cli, "search", "Ar", "Kr", "--potential", "lj"}, c);
     CHECK(sc == 2 && c.find("volume_per_atom") != std::string::npos, "search outside the Zhou04 table without --volume: status %d", sc);
-    sc = run("'" + g_cli + "' search Cu Au --volume 12", c);
+    sc = run({g_cli, "search", "Cu", "Au", "--volume", "12"}, c);
     CHECK(sc == 1 && c.find("--volume expects VA,VB") != std::string::npos, "bad --volume: status %d", sc);
 }
 
@@ -880,7 +913,13 @@ int main(int argc, char** argv) {
                             {"external_locale", test_external_locale}, {"external_cli_args", test_external_cli_args}, {"external_cli", test_external_cli}, {"external_search", test_external_search},
                             {"external_pyscf", test_external_pyscf}, {"external_mace", test_external_mace}};
     const char* want = argc > 1 ? argv[1] : nullptr;
-    if (argc > 2) g_cli = argv[2];
+    if (argc > 2) {
+        if (!argv[2][0] || std::strchr(argv[2], '\n')) {
+            std::fprintf(stderr, "atomforge path is empty or contains a newline\n");
+            return 2;
+        }
+        g_cli = argv[2];
+    }
     bool ran = false;
     for (const auto& g : groups) {
         if (want && std::strcmp(want, g.name)) continue;

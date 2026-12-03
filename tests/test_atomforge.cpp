@@ -5,10 +5,11 @@
 //   test_atomforge <group>    run one group: forces virial invariance relax hull born validate_unit unwrapped md_invariance
 //                             structure_misc io cli
 //   (`io` = writer error paths (a02) + writer round trips; `cli` = argument validation (a01) + the executable end to end)
-//   test_atomforge cli <path-to-atomforge-cli>   the `cli` group drives the real executable (POSIX popen); it is skipped
+//   test_atomforge cli <path-to-atomforge-cli>   the `cli` group drives the real executable; it is skipped
 //                             when run without a path, and CTest passes $<TARGET_FILE:atomforge_cli>.
 //   The CLI `atomforge validate` path is the CTest test named `validate` from ci/actions-ctest, not a group here.
 #include "atomforge/atomforge.hpp"
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cctype>
@@ -18,6 +19,7 @@
 #include <random>
 #include <sstream>
 #include <stdexcept>
+#include <vector>
 #include <sys/wait.h>
 #include <unistd.h>
 namespace fs = std::filesystem;
@@ -748,15 +750,40 @@ static void test_io_roundtrip() {
     fs::remove_all(dir);
 }
 
-// Run a command, capture stdout+stderr and the exit status.
+// Run a program with an argument vector, capturing stdout and stderr.
 struct CmdResult { int status{-1}; std::string out; };
-static CmdResult run_cmd(const std::string& cmd) {
+static CmdResult run_argv(const std::vector<std::string>& args) {
     CmdResult r;
-    FILE* p = popen((cmd + " 2>&1").c_str(), "r");
-    if (!p) return r;
-    char buf[4096]; std::size_t n;
-    while ((n = std::fread(buf, 1, sizeof buf, p)) > 0) r.out.append(buf, n);
-    const int st = pclose(p);
+    if (args.empty() || args[0].empty()) return r;
+    std::vector<char*> av;
+    av.reserve(args.size() + 1);
+    for (const std::string& a : args) av.push_back(const_cast<char*>(a.c_str()));
+    av.push_back(nullptr);
+    int fds[2];
+    if (::pipe(fds) != 0) return r;
+    const pid_t pid = ::fork();
+    if (pid < 0) { ::close(fds[0]); ::close(fds[1]); return r; }
+    if (pid == 0) {
+        ::close(fds[0]);
+        if (::dup2(fds[1], STDOUT_FILENO) < 0 || ::dup2(fds[1], STDERR_FILENO) < 0) ::_exit(127);
+        if (fds[1] != STDOUT_FILENO && fds[1] != STDERR_FILENO) ::close(fds[1]);
+        ::execvp(av[0], av.data());
+        ::_exit(127);
+    }
+    ::close(fds[1]);
+    char buf[4096];
+    for (;;) {
+        const ssize_t n = ::read(fds[0], buf, sizeof buf);
+        if (n > 0) r.out.append(buf, static_cast<std::size_t>(n));
+        else if (n == 0) break;
+        else if (errno != EINTR) break;
+    }
+    ::close(fds[0]);
+    int st = 0;
+    for (;;) {
+        if (::waitpid(pid, &st, 0) == pid) break;
+        if (errno != EINTR) return r;
+    }
     r.status = WIFEXITED(st) ? WEXITSTATUS(st) : 128;
     return r;
 }
@@ -765,42 +792,41 @@ static const char* g_cli = nullptr;
 static void test_cli_exe() {
     std::puts("[cli] the atomforge executable: usage and error exit codes, elements, relax, a reduced search that writes report + structures");
     if (!g_cli) { std::puts("  skipped: run as `test_atomforge cli <path-to-atomforge>`"); return; }
-    const std::string cli = std::string("'") + g_cli + "'";
     auto has = [](const CmdResult& r, const char* s) { return r.out.find(s) != std::string::npos; };
 
-    auto r = run_cmd(cli);
+    auto r = run_argv({g_cli});
     CHECK(r.status == 1 && has(r, "atomforge") && has(r, "search <A> <B>"), "no arguments: status %d, usage expected", r.status);
-    r = run_cmd(cli + " frobnicate");
+    r = run_argv({g_cli, "frobnicate"});
     CHECK(r.status == 1 && has(r, "atomforge validate"), "unknown command: status %d, usage expected", r.status);
 
-    r = run_cmd(cli + " elements");
+    r = run_argv({g_cli, "elements"});
     int lines = 0; for (std::size_t p = 0; (p = r.out.find("Z=", p)) != std::string::npos; ++p) ++lines;
     CHECK(r.status == 0 && lines == 17 && has(r, "  Cu ") && has(r, "  Au "), "elements: status %d, %d element lines (expected 17)", r.status, lines);
 
-    r = run_cmd(cli + " relax L1_2 Cu Au");
+    r = run_argv({g_cli, "relax", "L1_2", "Cu", "Au"});
     CHECK(r.status == 0 && has(r, "L1_2 (Cu3Au) CuAu: E = ") && has(r, "(converged)") && has(r, "Born-stable") && !has(r, "UNSTABLE"), "relax L1_2 Cu Au: status %d\n%s", r.status, r.out.c_str());
     double E = 0, V = 0; const auto e0 = r.out.find("E = ");
     if (e0 != std::string::npos) std::sscanf(r.out.c_str() + e0, "E = %lf eV/atom, V = %lf", &E, &V);
     CHECK(E < -3.4 && E > -4.0 && V > 11 && V < 16, "relax L1_2 CuAu energy/volume per atom %.4f eV, %.3f A^3 outside the physical window", E, V);
-    r = run_cmd(cli + " relax A1 Cu");
+    r = run_argv({g_cli, "relax", "A1", "Cu"});
     CHECK(r.status == 0 && has(r, " Cu: E = ") && has(r, "Born-stable"), "relax A1 Cu (single element, B defaults to A): status %d", r.status);
-    r = run_cmd(cli + " relax A2 Cu");
+    r = run_argv({g_cli, "relax", "A2", "Cu"});
     CHECK(r.status == 0 && has(r, "Born-UNSTABLE"), "bcc Cu must be reported Born-UNSTABLE: status %d", r.status);
-    r = run_cmd(cli + " relax ZZ9 Cu Au");
+    r = run_argv({g_cli, "relax", "ZZ9", "Cu", "Au"});
     CHECK(r.status == 1 && has(r, "unknown prototype ZZ9"), "unknown prototype: status %d", r.status);
-    r = run_cmd(cli + " relax L1_2 Cu Xx");
+    r = run_argv({g_cli, "relax", "L1_2", "Cu", "Xx"});
     CHECK(r.status == 2 && has(r, "error:") && has(r, "Xx"), "unsupported element: status %d '%s'", r.status, r.out.c_str());
-    r = run_cmd(cli + " relax L1_2");
+    r = run_argv({g_cli, "relax", "L1_2"});
     CHECK(r.status == 1 && has(r, "atomforge relax"), "relax with missing arguments: status %d", r.status);
-    r = run_cmd(cli + " search Cu");
+    r = run_argv({g_cli, "search", "Cu"});
     CHECK(r.status == 1 && has(r, "atomforge search"), "search with missing arguments: status %d", r.status);
-    r = run_cmd(cli + " search Cu Xx --mc-sweeps 1 --md-steps 1");
+    r = run_argv({g_cli, "search", "Cu", "Xx", "--mc-sweeps", "1", "--md-steps", "1"});
     CHECK(r.status == 2 && has(r, "error:"), "search with unsupported element: status %d", r.status);
 
     // reduced search: only flags the CLI exposes, so this is the user-visible path (all parents, one seed set is too slow -> small MC/MD)
     const fs::path dir = scratch_dir("cli");
     const auto t0 = std::chrono::steady_clock::now();
-    r = run_cmd(cli + " search Cu Au --out '" + (dir / "out").string() + "' --mc-sweeps 5 --md-steps 100 --T 300");
+    r = run_argv({g_cli, "search", "Cu", "Au", "--out", (dir / "out").string(), "--mc-sweeps", "5", "--md-steps", "100", "--T", "300"});
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     std::printf("  search Cu Au (reduced): status %d in %.1f s\n", r.status, secs);
     CHECK(r.status == 0 && has(r, "Stability screen:") && has(r, "wrote ") && has(r, "report.json"), "search: status %d\n%s", r.status, r.out.c_str());
@@ -834,7 +860,13 @@ int main(int argc, char** argv) {
     const Group groups[] = {{"forces", test_forces}, {"virial", test_virial}, {"invariance", test_invariance}, {"relax", test_relax},
                             {"hull", test_hull}, {"born", test_born}, {"validate_unit", test_validate_unit}, {"unwrapped", test_unwrapped}, {"md_invariance", test_md_invariance},
                             {"structure_misc", test_structure_misc}, {"io", test_io}, {"cli", test_cli}};
-    if (argc > 2) g_cli = argv[2];
+    if (argc > 2) {
+        if (!argv[2][0] || std::strchr(argv[2], '\n')) {
+            std::fprintf(stderr, "atomforge path is empty or contains a newline\n");
+            return 2;
+        }
+        g_cli = argv[2];
+    }
     const char* want = argc > 1 ? argv[1] : nullptr;
     bool ran = false;
     for (const auto& g : groups) {
