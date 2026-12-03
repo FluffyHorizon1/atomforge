@@ -38,9 +38,11 @@ Writes the interchange sidecar defined in qpuforge
 `main`; first proposed on branch `docs/materials-data-contract`, commit `f64238f`); the writer is
 `include/atomforge/materials.hpp`.
 
-- **Real (computed by the EAM model):** `produced_by`, `system`, `structures_ref`, and an additive optional block
-  `atomforge_computed` with elemental references and hull phases (energies, formation energies, cell edges and angles, Born
-  elastic constants). These are classical-EAM numbers, not DFT.
+- **Real (computed by the search's potential, the EAM unless `--potential` chose another):** `produced_by`, `system`,
+  `structures_ref`, and an additive optional block `atomforge_computed` with elemental references and hull phases
+  (energies, formation energies, cell edges and angles, Born elastic constants). `atomforge_computed.fidelity` says what
+  made them: `classical-eam` for the EAM (not DFT), `classical-lj` for `--potential lj`, or `external` for a worker, whose
+  fidelity is that of its backend and settings.
 - **Placeholders (not computed, `value: null`, `status: "placeholder"`):** `Q_dielectric`, `loss_tangent`,
   `junction_gap_ueV`. They are listed in the top-level `placeholders` array. Do not copy them into a chip JSON.
 

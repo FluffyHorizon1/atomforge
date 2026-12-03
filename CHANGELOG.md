@@ -54,6 +54,10 @@
 - CTest groups `lj`, `external`, `external_relax`, `external_errors` and `external_cli` (`tests/test_external.cpp`).
 
 ### Fixed
+- The materials sidecar of a search through another potential no longer calls its numbers classical EAM.
+  `atomforge_computed.fidelity` is `classical-lj` for `--potential lj`, `external` for `--potential external:...` (whose
+  fidelity is that of the worker's backend) and `unknown` for any other `Potential`, and the caveat and the placeholders'
+  `reason` say the same. An EAM sidecar is unchanged byte for byte. New CTest group `materials_method`.
 - `report.json` escapes every string: the element and potential names, `source` and `parent` were written raw, and
   `json_escape` passed control characters through. A worker names itself in its handshake, so a quote or a newline in
   that name made the report invalid JSON. Control characters now become `\n`, `\t` or `\u00XX`; reports whose strings

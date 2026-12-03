@@ -1,5 +1,5 @@
 // Tests for the forge.materials.v0 sidecar writer (include/atomforge/materials.hpp).
-//   test_materials_contract <group>      groups: schema placeholders determinism roundtrip real_search
+//   test_materials_contract <group>      groups: schema placeholders determinism roundtrip method real_search
 // Exit code 0 = pass. Each group prints PASS/FAIL lines; any failed check makes the group fail.
 #include "atomforge/atomforge.hpp"
 #include "json_mini.hpp"
@@ -11,6 +11,9 @@
 #include <functional>
 #include <set>
 #include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
 
 using namespace atomforge;
 using mini_json::Value;
@@ -198,6 +201,44 @@ static void test_roundtrip() {
     CHECK_THROWS(mini_json::parse(txt.substr(0, txt.size() / 2)));
 }
 
+// atomforge_computed says what made the numbers: the EAM wording exactly as it was, and its own wording for the LJ
+// potential, an external worker (DFT, ML or anything else) and an unknown potential, so none of them is labelled EAM.
+static void test_method() {
+    const std::string eam_caveat = "Classical EAM results, not DFT. Not a QPU-stack dielectric calculation and not valid as DFT input "
+                                   "without verification (see results/NiAl for an EAM failure case).";
+    const std::string eam_reason = "atomforge computes structures and energies with an analytic EAM potential; it has no dielectric-loss "
+                                   "model, and EAM cannot represent O, N or Si. Do not use this value.";
+    const Value eam = parsed(synthetic());
+    CHECK(eam.path("atomforge_computed.method").s == "Zhou04-EAM");
+    CHECK(eam.path("atomforge_computed.fidelity").s == "classical-eam");
+    CHECK(eam.path("atomforge_computed.caveat").s == eam_caveat);
+    CHECK(eam.path("quantities.Q_dielectric.reason").s == eam_reason);
+    CHECK(eam.path("quantities.loss_tangent.reason").s == eam_reason);
+    auto keys = [](const Value& x) { std::vector<std::string> k; for (auto& kv : x.o) k.push_back(kv.first); return k; };
+    const std::pair<const char*, const char*> cases[] = {{"LJ(eps=0.010400,sigma=3.400000,rc=8.500000)", "classical-lj"},
+                                                         {"external:mace mace-mpa-0-medium", "external"},
+                                                         {"external:pyscf PBE gth-szv", "external"},
+                                                         {"my-potential", "unknown"}};
+    for (const auto& [pot, fidelity] : cases) {
+        SearchResult R = synthetic();
+        R.potential = pot;
+        const Value v = parsed(R);
+        std::printf("%-46s fidelity %s\n", pot, v.path("atomforge_computed.fidelity").s.c_str());
+        CHECK(v.path("produced_by.potential_or_method").s == pot && v.path("atomforge_computed.method").s == pot);
+        CHECK(v.path("atomforge_computed.fidelity").s == fidelity);
+        const std::string& caveat = v.path("atomforge_computed.caveat").s;
+        CHECK(!caveat.empty() && caveat.find("EAM") == std::string::npos && caveat.find("Not a QPU-stack dielectric calculation") != std::string::npos);
+        for (const char* q : {"quantities.Q_dielectric.reason", "quantities.loss_tangent.reason"}) {
+            const std::string& reason = v.path(q).s;
+            CHECK(reason.find("EAM") == std::string::npos && reason.find("no dielectric-loss model") != std::string::npos &&
+                  reason.find("Do not use this value.") != std::string::npos);
+        }
+        CHECK(v.path("quantities.junction_gap_ueV.reason").s == eam.path("quantities.junction_gap_ueV.reason").s);
+        CHECK(keys(v) == keys(eam) && keys(v.at("atomforge_computed")) == keys(eam.at("atomforge_computed")));
+        CHECK(v.path("quantities.Q_dielectric.value").is_null() && v.path("quantities.Q_dielectric.status").s == "placeholder");
+    }
+}
+
 // Real (tiny) atomforge run: no Monte Carlo, 1 solid-solution seed, short MD. Exercises relax + Born + hull end to end.
 static void test_real_search() {
     SearchOptions so; so.verbose = false; so.mc_parents.clear(); so.ss_seeds = 1; so.md_steps = 200; so.md_T = 300;
@@ -245,7 +286,7 @@ static void test_real_search() {
 int main(int argc, char** argv) {
     const std::vector<std::pair<std::string, std::function<void()>>> groups{
         {"schema", test_schema}, {"placeholders", test_placeholders}, {"determinism", test_determinism},
-        {"roundtrip", test_roundtrip}, {"real_search", test_real_search}};
+        {"roundtrip", test_roundtrip}, {"method", test_method}, {"real_search", test_real_search}};
     if (argc < 2) { std::fprintf(stderr, "usage: test_materials_contract <group|all>\n"); return 2; }
     const std::string want = argv[1];
     bool ran = false;
