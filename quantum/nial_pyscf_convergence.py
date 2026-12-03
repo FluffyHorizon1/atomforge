@@ -87,8 +87,10 @@ SETS_NI3AL = {
                + [(b, 6, 0.005, CUT) for b in (TZVP, TZV2P)],
     "9-ni3al-magnetic": [(DZVP, 10, 0.0025, CUT), (DZVP, 8, 0.00125, CUT), (TZV2P, 8, 0.0025, CUT)],
 }
-# energy-volume scans for the relaxed lattice constants: lattice constant = experiment * scale
+# energy-volume scans for the relaxed lattice constants: lattice constant = experiment * scale. B2 NiAl at the smearing
+# of its best estimate; L1_2 Ni3Al at 0.0025 Ha, where it is ferromagnetic, with its references at the same settings.
 EOS_SETS = {"8-eos": (DZVP, 6, 0.005, CUT), "8-eos-k8": (DZVP, 8, 0.005, CUT)}
+EOS_NI3AL = {"8-eos-ni3al": (DZVP, 6, 0.0025, CUT)}
 SCALES = (0.98, 0.99, 1.0, 1.01, 1.02)
 
 
@@ -269,7 +271,7 @@ def eos(name, settings, cache, path, threads, compute, compounds=("NiAl",)):
 
 
 def main():
-    allsets = sorted(SETS) + sorted(SETS_NI3AL) + sorted(EOS_SETS)
+    allsets = sorted(SETS) + sorted(SETS_NI3AL) + sorted(EOS_SETS) + sorted(EOS_NI3AL)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cache", default="results/NiAl_pyscf_convergence.json")
     ap.add_argument("--threads", type=int, default=4)
@@ -313,6 +315,9 @@ def main():
     for name in sorted(SETS_NI3AL):
         if o.set is None or name in o.set:
             table(name, SETS_NI3AL[name], cache, o.cache, o.threads, not o.table, compound="Ni3Al")
+    for name in sorted(EOS_NI3AL):
+        if o.set is None or name in o.set:
+            eos(name, EOS_NI3AL[name], cache, o.cache, o.threads, not o.table, compounds=("Ni3Al",))
     if o.set is None:
         summary(cache)
 
