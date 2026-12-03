@@ -851,6 +851,9 @@ static void test_external_pyscf() {
     CHECK(threw && msg.find("odd number") != std::string::npos && odd.alive(), "the worker did not survive the refusal: %s", msg.c_str());
 }
 
+// Formation energies of mace-mpa-0-medium (eV/atom), from results/NiAl_mace_mpa0_relax.txt, and the regression window around them.
+static constexpr double kMaceEfB2 = -0.6593, kMaceEfNi3Al = -0.4262, kMaceTol = 0.01;
+
 // A MACE foundation model through the bridge. Needs mace-torch and a model file named by ATOMFORGE_MACE_MODEL (the test
 // does not download anything). MACE is a machine-learned potential, not DFT; the last check is the reason it is here:
 // it gives B2 NiAl a formation energy of the right sign and size, which the Zhou04 mixing rule does not.
@@ -889,22 +892,34 @@ static void test_external_mace() {
     CHECK(df < 1e-4, "forces differ from finite differences by %.3e eV/A", df);
     CHECK(dw < 3e-3, "virial differs from finite strain by %.3e eV", dw);   // finite-strain truncation is about 4e-4
 
-    // formation energy of B2 NiAl against fcc Ni and fcc Al, all three relaxed
+    // formation energies of B2 NiAl and L1_2 Ni3Al against fcc Ni and fcc Al, all four relaxed
     auto relaxed = [&](const char* p, int a, int b, double a0) {
         Structure st;
         for (const auto& pr : prototypes()) if (pr.name.rfind(p, 0) == 0) st = pr.build(a, b);
         st.deform(Mat3::diag(a0, a0, a0));
         const auto r = relax(st, ext, RelaxOptions{CellMode::Hydrostatic, 1e-3, 300});
         CHECK(r.converged, "%s did not relax", p);
-        std::printf("  %-3s a = %.4f A, E = %.5f eV/atom (%d steps)\n", p, std::cbrt(r.s.volume()), r.energy / double(st.size()), r.steps);
+        std::printf("  %-4s a = %.5f A, E = %.6f eV/atom (%d steps)\n", p, std::cbrt(r.s.volume()), r.energy / double(st.size()), r.steps);
         return std::make_pair(r.energy / double(st.size()), std::cbrt(r.s.volume()));
     };
-    const auto ni = relaxed("A1", 0, 0, 3.52), al = relaxed("A1", 1, 1, 4.05), b2 = relaxed("B2", 0, 1, 2.89);
+    const auto ni = relaxed("A1", 0, 0, 3.52), al = relaxed("A1", 1, 1, 4.05), b2 = relaxed("B2", 0, 1, 2.89), l12 = relaxed("L1_2", 0, 1, 3.56);
     const double ef = b2.first - 0.5 * (ni.first + al.first);
-    std::printf("  B2 NiAl formation energy %.4f eV/atom (calorimetry -0.685, Rzyman et al.; Zhou04 EAM +0.07)\n", ef);
-    CHECK(std::abs(ni.second - 3.52) < 0.05 && std::abs(al.second - 4.05) < 0.06 && std::abs(b2.second - 2.89) < 0.04,
-          "lattice constants %.4f %.4f %.4f A", ni.second, al.second, b2.second);
-    CHECK(ef < -0.5 && ef > -0.85, "B2 NiAl formation energy %.4f eV/atom", ef);
+    const double ef3 = l12.first - (0.75 * ni.first + 0.25 * al.first);
+    std::printf("  B2 NiAl formation energy %.6f eV/atom (calorimetry -0.685, Rzyman et al.; Zhou04 EAM +0.07)\n", ef);
+    std::printf("  L1_2 Ni3Al formation energy %.6f eV/atom (calorimetry -0.428)\n", ef3);
+    CHECK(std::abs(ni.second - 3.52) < 0.05 && std::abs(al.second - 4.05) < 0.06 && std::abs(b2.second - 2.89) < 0.04 && std::abs(l12.second - 3.57) < 0.04,
+          "lattice constants %.4f %.4f %.4f %.4f A", ni.second, al.second, b2.second, l12.second);
+    CHECK(ef < -0.5 && ef > -0.85, "B2 NiAl formation energy %.4f eV/atom: the wrong sign or size", ef);
+    // Regression window (#41). kMaceEfB2 and kMaceEfNi3Al are the values of results/NiAl_mace_mpa0_relax.txt (this model file,
+    // mace-torch 0.3.17, torch 2.15.0 on the CPU, float64). Measured on the one host seen so far (4-core Xeon with AVX-512,
+    // Python 3.13): the CLI's full-cell relaxations at 1, 2 and 4 threads reproduce the record to its last printed digit
+    // (1e-5 eV/atom), and three runs of this test, which relaxes hydrostatically from other lattice constants, gave
+    // B2 -0.659286 and Ni3Al -0.426231 each time, within 4e-5 of the record. The window is 250 times that, for hosts not seen
+    // yet (the mace CI job prints its values), and well inside what it must catch: MACE-MP-0 in place of this model
+    // (results/NiAl_mace_mp0_relax.txt: 0.033 and 0.050 eV/atom lower) and the 0.1 eV regressions that the sign-and-size
+    // check above lets through.
+    CHECK(std::abs(ef - kMaceEfB2) < kMaceTol, "B2 NiAl formation energy %.6f eV/atom, recorded %.4f +- %.3f", ef, kMaceEfB2, kMaceTol);
+    CHECK(std::abs(ef3 - kMaceEfNi3Al) < kMaceTol, "L1_2 Ni3Al formation energy %.6f eV/atom, recorded %.4f +- %.3f", ef3, kMaceEfNi3Al, kMaceTol);
 }
 
 int main(int argc, char** argv) {

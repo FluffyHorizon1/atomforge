@@ -61,6 +61,12 @@
 - CTest groups `external_search`, `phonons`, `phonons_lj`, `phonons_basis`, `phonons_asr` and `phonons_search`.
 - CTest groups `lj`, `external`, `external_relax`, `external_errors` and `external_cli` (`tests/test_external.cpp`).
 
+### Changed
+- `external_mace` (#41) checks the formation energies of B2 NiAl and, new, L1₂ Ni₃Al to within 0.01 eV/atom of the
+  recorded −0.6593 and −0.4262 (`results/NiAl_mace_mpa0_relax.txt`), instead of only placing B2 between −0.85 and −0.5.
+  On the one host measured, 1, 2 and 4 threads and three runs of the test agree with the record to 4e-5 eV/atom; the
+  `mace backend (gcc)` job now prints its values, to record the variation between hosts.
+
 ### Fixed
 - The materials sidecar of a search through another potential no longer calls its numbers classical EAM.
   `atomforge_computed.fidelity` is `classical-lj` for `--potential lj`, `external` for `--potential external:...` (whose

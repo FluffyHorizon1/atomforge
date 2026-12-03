@@ -126,7 +126,7 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
 | `external_cli_args` [cli, external] | `relax` argument and failure exit codes: 1 for usage and argument errors (including a bad `--potential`), 2 for failures while running (no python3 needed) |
 | `external_search` [physics, external, slow] | `binary_search` through the `lj` worker reproduces the native LJ search exactly; `report.json` names the backend and carries `screen.phonons`; full reduced pipeline (MC included) on the native LJ |
 | `external_pyscf` [physics, external, pyscf, slow] | periodic DFT through the bridge (PBE, gth-szv). On the 1-atom cell of fcc Al at 2×2×2 k-points: the regression energy, the isotropic virial against a finite strain of ±0.2% (agreement within 1%), a hydrostatic FIRE relaxation driven by the DFT stress, the spin-polarised path against the restricted one, and the refusal of an odd electron count, answered twice. On a 2-atom Al cell at the Γ point: one force and the shear virial W_xy against finite differences, and `--multigrid` against the standard integrator. About 6 minutes on 2 threads |
-| `external_mace` [physics, external, mace, slow] | a MACE model through the bridge: forces and virial against finite differences on rattled, sheared B2 NiAl; lattice constants of Ni, Al and NiAl; B2 NiAl formation energy between −0.85 and −0.5 eV/atom |
+| `external_mace` [physics, external, mace, slow] | a MACE model through the bridge: forces and virial against finite differences on rattled, sheared B2 NiAl; lattice constants of Ni, Al, NiAl and Ni₃Al; the formation energies of B2 NiAl and L1₂ Ni₃Al within 0.01 eV/atom of the recorded −0.6593 and −0.4262 (`results/NiAl_mace_mpa0_relax.txt`) |
 | `phonons` [physics, phonons] | fcc Cu (EAM) stable, acoustic modes 0 at Γ, X-point frequencies vs experiment, supercell convergence; bcc Cu imaginary at N |
 | `phonons_basis` [unit, phonons] | 4-atom cubic fcc vs 1-atom primitive at q + G; L1₂ Cu₃Au (unequal masses) vs its doubled cell with a reordered basis |
 | `phonons_asr` [unit, phonons] | the sum-rule violation before correction: 1e-13 for the EAM, the finite-difference value for a synthetic egg box |
@@ -146,7 +146,8 @@ The `external*` groups need `python3` and are reported as skipped (exit 77) with
 without the `pyscf` module, and `external_mace` without `mace-torch` or without a model file named by
 `ATOMFORGE_MACE_MODEL`. CI runs these two in jobs of their own (`pyscf backend`, `mace backend`), which install the
 packages (`pip install pyscf==2.15.1`; torch 2.15.0 CPU, `mace-torch==0.3.17` and `ase==3.30.0`), fetch `mace-mpa-0-medium.model` from
-the ACEsuit GitHub release, verify its SHA-256, cache it, and fail if the test is skipped.
+the ACEsuit GitHub release, verify its SHA-256, cache it, and fail if the test is skipped. The mace job also prints the
+lattice constants and formation energies it measured, a record of how much they vary between hosts.
 
 ## Toward the quantum level
 
