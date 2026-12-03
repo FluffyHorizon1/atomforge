@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""Headline Ni-Al formation energies. One of: table, best, scf.
+
+    python3 tests/check_nial_results.py table
+    python3 tests/check_nial_results.py best
+    python3 tests/check_nial_results.py scf
+
+table  Rerun quantum/nial_pyscf_convergence.py --table and diff it against
+       results/NiAl_pyscf_convergence.txt. Exact match, apart from the Date and
+       Host lines and the pyscf, numpy and Python version strings. Needs PySCF
+       (exit 77 without it).
+
+best   Recompute both best estimates and their error bars from the JSON, without
+       calling the printer. Match the table to 5e-5 eV/atom. Every published
+       "-0.ddd ± 0.ddd" in the README, the changelog and docs/EAM_LIMITATIONS.md
+       must be that value rounded to three decimal places. Python only.
+
+scf    Rerun SZV, 2x2x2, 400 Ha for Ni, Al and NiAl and match the stored
+       energies to 1e-8 Ha. Needs PySCF (exit 77 without it).
+"""
+import difflib
+import json
+import os
+import re
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CACHE = os.path.join(ROOT, "results", "NiAl_pyscf_convergence.json")
+RECORD = os.path.join(ROOT, "results", "NiAl_pyscf_convergence.txt")
+DOCS = ("README.md", "CHANGELOG.md", "docs/EAM_LIMITATIONS.md")
+SKIP = 77
+
+# Hartree to eV. The same factor as quantum/worker.py; the table is built with it.
+HARTREE_EV = 27.211386245988
+SZV = "gth-szv-molopt-sr"
+DZVP = "gth-dzvp-molopt-sr"
+TZVP = "TZVP-MOLOPT-SR-GTH"
+TZV2P = "TZV2P-MOLOPT-SR-GTH"
+# ef = E(cell) * wc - E(Ni cell) * wn - E(Al cell) * wa, eV per atom.
+FORMATION = {"NiAl": (1 / 2, 1 / 8, 1 / 8), "Ni3Al": (1 / 4, 3 / 16, 1 / 16)}
+POLARISED = {"Ni": True, "Al": False, "NiAl": False, "Ni3Al": True}
+# Smearing of the estimate, and the (k, sigma) of the TZV2P - DZVP correction.
+BEST = {"NiAl": (0.005, 6, 0.005), "Ni3Al": (0.0025, 8, 0.0025)}
+PHASE = {"NiAl": "B2 NiAl", "Ni3Al": "L1_2 Ni3Al"}
+
+# The table prints the estimate with %.4f eV/atom. Half of that last place (1e-4)
+# is 5e-5: a larger gap means the printed digit is not the recomputed value.
+TABLE_TOL_EV = 5e-5
+
+# The study's SCF uses --conv-tol 1e-8 Ha. Each stored energy of a rerun has to
+# agree to that tolerance.
+SCF_TOL_HA = 1e-8
+
+QUOTE = re.compile(r"[−-](0\.\d{3}) ± (0\.\d{3})")
+HEAD = re.compile(
+    r"^# (B2 NiAl|L1_2 Ni3Al), sigma \S+ Ha: "
+    r"[-+]?\d+\.\d+ [-+]\d+\.\d+ \(TZV2P - DZVP at \d+\^3, \S+ Ha\) = "
+    r"(?P<best>[-+]?\d+\.\d+) \+- (?P<bar>\d+\.\d+)$")
+VERSION = re.compile(r"\b(pyscf|numpy|Python) +[0-9][0-9A-Za-z.+-]*")
+
+
+def key(system, basis, k, sigma, cut):
+    return "%s|%s|k%d|s%g|c%g|%s" % (system, basis, k, sigma, cut, "u" if POLARISED[system] else "r")
+
+
+def ef_zero(cache, compound, basis, k, sigma, cut=400.0):
+    """Ef from E0 = (E + F)/2, eV/atom. None when a total energy is missing."""
+    wc, wn, wa = FORMATION[compound]
+    total = {}
+    for system, weight in (("Ni", wn), ("Al", wa), (compound, wc)):
+        row = cache.get(key(system, basis, k, sigma, cut))
+        if row is None or "e_zero" not in row:
+            return None
+        total[system] = row["e_zero"] * HARTREE_EV * weight
+    return total[compound] - total["Ni"] - total["Al"]
+
+
+def best_estimates(cache):
+    """Both headline formation energies and the bars, from the cached total energies.
+
+    Best estimate: DZVP at 10x10x10 plus (TZV2P - DZVP). The bar is the sum of the
+    k-mesh step 8 -> 10, the smearing step down by half at 8x8x8, the basis step
+    TZVP -> TZV2P at 6x6x6 and 0.005 Ha, and the cutoff step 400 -> 800 Ha on B2 NiAl
+    (SZV, 2x2x2), the only cutoff row. This is the arithmetic in
+    quantum/nial_pyscf_convergence.py, written out again so the check does not call it.
+    """
+    cut = [ef_zero(cache, "NiAl", SZV, 2, 0.005, c) for c in (400.0, 800.0)]
+    found = []
+    for compound, (sigma, kb, sb) in BEST.items():
+        terms = {
+            "k": (ef_zero(cache, compound, DZVP, 8, sigma), ef_zero(cache, compound, DZVP, 10, sigma)),
+            "sigma": (ef_zero(cache, compound, DZVP, 8, sigma), ef_zero(cache, compound, DZVP, 8, sigma / 2)),
+            "basis": (ef_zero(cache, compound, TZVP, 6, 0.005), ef_zero(cache, compound, TZV2P, 6, 0.005)),
+            "cutoff": tuple(cut),
+        }
+        corr = (ef_zero(cache, compound, DZVP, kb, sb), ef_zero(cache, compound, TZV2P, kb, sb))
+        if any(v is None for pair in list(terms.values()) + [corr] for v in pair):
+            raise SystemExit("%s: the cache is missing an energy the best estimate needs" % PHASE[compound])
+        steps = [abs(b - a) for a, b in terms.values()]
+        correction = corr[1] - corr[0]
+        found.append({
+            "compound": compound,
+            "phase": PHASE[compound],
+            "best": terms["k"][1] + correction,
+            "bar": sum(steps),
+        })
+    return found
+
+
+def pyscf_gate():
+    """0 when PySCF imports, 77 when its packages are missing, 1 when the install is broken."""
+    proc = subprocess.run(
+        [sys.executable, os.path.join(ROOT, "quantum", "worker.py"), "--check", "pyscf"],
+        capture_output=True, text=True)
+    if proc.returncode == 0:
+        return 0
+    if proc.returncode == SKIP:
+        print(proc.stdout.strip() or "SKIP: pyscf is not installed")
+        return SKIP
+    sys.stderr.write(proc.stdout + proc.stderr)
+    print("worker.py --check pyscf exited %d" % proc.returncode, file=sys.stderr)
+    return 1
+
+
+def comparable(text):
+    """Drop Date and Host lines, and mask the library version strings."""
+    out = []
+    for line in text.splitlines():
+        if line.startswith("# Date: ") or line.startswith("# Host: "):
+            continue
+        out.append(VERSION.sub(r"\1 VERSION", line))
+    return out
+
+
+def cmd_table():
+    proc = subprocess.run(
+        [sys.executable, os.path.join(ROOT, "quantum", "nial_pyscf_convergence.py"), "--table"],
+        cwd=ROOT, capture_output=True, text=True)
+    if proc.returncode != 0:
+        sys.stderr.write(proc.stderr)
+        print("--table exited %d" % proc.returncode, file=sys.stderr)
+        return 1
+    with open(RECORD) as f:
+        recorded = comparable(f.read())
+    fresh = comparable(proc.stdout)
+    if recorded == fresh:
+        print("nial_results_table: reprint matches %s" % os.path.relpath(RECORD, ROOT))
+        return 0
+    diff = difflib.unified_diff(recorded, fresh, fromfile="results/NiAl_pyscf_convergence.txt",
+                                tofile="--table", lineterm="")
+    print("nial_results_table: reprint differs from the committed record", file=sys.stderr)
+    print("\n".join(diff), file=sys.stderr)
+    return 1
+
+
+def parse_table(text):
+    found = {}
+    for line in text.splitlines():
+        m = HEAD.match(line)
+        if m:
+            found[m.group(1)] = (float(m.group("best")), float(m.group("bar")))
+    return found
+
+
+def cmd_best():
+    with open(CACHE) as f:
+        cache = json.load(f)
+    estimates = best_estimates(cache)
+    with open(RECORD) as f:
+        table = parse_table(f.read())
+    failures = []
+    rounded = set()
+    for est in estimates:
+        phase = est["phase"]
+        rounded.add((f"{est['best']:.3f}", f"{est['bar']:.3f}"))
+        if phase not in table:
+            failures.append("%s: the results table has no best-estimate line" % phase)
+            continue
+        got_best, got_bar = table[phase]
+        # TABLE_TOL_EV is half of the %.4f place. Checked separately for Ef and the bar.
+        if abs(got_best - est["best"]) > TABLE_TOL_EV:
+            failures.append("%s Ef: table %.4f, recomputed %.6f, |diff| %.3e > %.0e eV/atom"
+                            % (phase, got_best, est["best"], abs(got_best - est["best"]), TABLE_TOL_EV))
+        if abs(got_bar - est["bar"]) > TABLE_TOL_EV:
+            failures.append("%s bar: table %.4f, recomputed %.6f, |diff| %.3e > %.0e eV/atom"
+                            % (phase, got_bar, est["bar"], abs(got_bar - est["bar"]), TABLE_TOL_EV))
+        print("%s: recomputed %.6f ± %.6f, table %.4f ± %.4f, published %s ± %s" % (
+            phase, est["best"], est["bar"], got_best, got_bar, f"{est['best']:.3f}", f"{est['bar']:.3f}"))
+    for rel in DOCS:
+        path = os.path.join(ROOT, rel)
+        with open(path) as f:
+            quotes = [("-" + ef, bar) for ef, bar in QUOTE.findall(f.read())]
+        if not quotes:
+            failures.append("%s: no published -0.ddd ± 0.ddd headline" % rel)
+            continue
+        for ef, bar in quotes:
+            # The quote has three decimal places. It has to be the recomputed value
+            # rounded to that place (%.3f), so the next digit in the prose is a failure.
+            if (ef, bar) not in rounded:
+                failures.append("%s: %s ± %s is not the three-decimal rounding of a recomputed estimate (%s)"
+                                % (rel, ef, bar, ", ".join("%s ± %s" % pair for pair in sorted(rounded))))
+    for msg in failures:
+        print(msg, file=sys.stderr)
+    if failures:
+        print("%d headline check(s) failed" % len(failures), file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_scf():
+    sys.path.insert(0, os.path.join(ROOT, "quantum"))
+    import nial_pyscf_convergence as study
+    with open(CACHE) as f:
+        cache = json.load(f)
+    # The recorded wall times for these three cells add up to about 90 s at 4 threads.
+    threads = 4
+    failures = []
+    for system, polarised in (("Ni", True), ("Al", False), ("NiAl", False)):
+        kk = key(system, SZV, 2, 0.005, 400.0)
+        stored = cache[kk]
+        info = study.run(system, SZV, 2, 0.005, 400.0, polarised, threads)
+        for field in ("e", "f", "e_zero"):
+            diff = abs(info[field] - stored[field])
+            print("%s %s: rerun %.12f, stored %.12f, |diff| %.3e Ha" % (kk, field, info[field], stored[field], diff))
+            if diff > SCF_TOL_HA:
+                failures.append("%s %s differs by %.3e Ha (tolerance %.0e, the SCF convergence tolerance)"
+                                % (kk, field, diff, SCF_TOL_HA))
+    for msg in failures:
+        print(msg, file=sys.stderr)
+    return 1 if failures else 0
+
+
+def main(argv):
+    if len(argv) != 2 or argv[1] not in ("table", "best", "scf"):
+        print("usage: python3 tests/check_nial_results.py table|best|scf", file=sys.stderr)
+        return 2
+    if argv[1] == "best":
+        return cmd_best()
+    gate = pyscf_gate()
+    if gate != 0:
+        return gate
+    if argv[1] == "table":
+        return cmd_table()
+    return cmd_scf()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

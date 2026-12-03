@@ -168,3 +168,19 @@ if(ATOMFORGE_BUILD_TESTS)
   add_test(NAME eam_scope COMMAND test_eam_limits eam_scope)
   set_tests_properties(eam_scope PROPERTIES LABELS "unit eam" TIMEOUT 120)
 endif()
+
+# Headline Ni-Al numbers. nial_results_best is Python and the JSON only, so it runs in every job.
+# nial_results_table and nial_results_scf need PySCF and exit 77 without it (CTest skip). The existing
+# pyscf job runs `ctest -L pyscf` and fails if a labelled test is skipped, so those two run there.
+if(ATOMFORGE_BUILD_TESTS)
+  set(_nial_results ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_nial_results.py)
+  add_test(NAME nial_results_table COMMAND python3 ${_nial_results} table)
+  set_tests_properties(nial_results_table PROPERTIES LABELS "pyscf" TIMEOUT 180 SKIP_RETURN_CODE 77
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME nial_results_best COMMAND python3 ${_nial_results} best)
+  set_tests_properties(nial_results_best PROPERTIES LABELS "pyscf" TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME nial_results_scf COMMAND python3 ${_nial_results} scf)
+  set_tests_properties(nial_results_scf PROPERTIES LABELS "pyscf" TIMEOUT 300 SKIP_RETURN_CODE 77
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+endif()
