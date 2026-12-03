@@ -13,8 +13,8 @@
 //                               report.json and the materials sidecar carry a "known_failure" object. Cu-Au, single elements and
 //                               Ni-Al through another potential are not flagged, and an argument error exits before the warning.
 //
-// The pins are the values recorded in results/NiAl/report.json (potential Zhou04-EAM); eam_nial also checks that file against a fresh
-// computation, so the committed record cannot drift from the code unnoticed.
+// The pins are the values recorded in results/NiAl/report.json (potential Zhou04-EAM); eam_nial also checks that file's ordered
+// prototypes against a fresh computation, so the committed record cannot drift from the code unnoticed.
 #include "atomforge/atomforge.hpp"
 #include "atomforge/lj.hpp"
 #include "json_mini.hpp"
@@ -117,7 +117,9 @@ static void test_eam_nial() {
     double hull_min = 0; for (const auto& h : R.hull) hull_min = std::min(hull_min, h.ef);
     CHECK(R.hull.size() == 3 && hull_min > kBoundFloor, "prototype hull has %zu vertices (pinned 3: Ni, L1_2 NiAl3, Al), deepest Ef %+.5f; %s", R.hull.size(), hull_min, kUpdate);
 
-    // 3. The committed record (results/NiAl/report.json) says the same as the code.
+    // 3. The committed record (results/NiAl/report.json) says the same as the code, for B2 and every other ordered prototype.
+    //    Its solid-solution and Monte Carlo entries are not compared: random orderings and annealing amplify floating-point
+    //    differences between builds, and the record was made by a -march=native build (the CLI's flags in its commit).
     const std::string path = std::string(ATOMFORGE_SOURCE_DIR) + "/results/NiAl/report.json";
     std::ifstream f(path);
     CHECK(bool(f), "cannot open %s", path.c_str());
@@ -126,12 +128,20 @@ static void test_eam_nial() {
     const mini_json::Value J = mini_json::parse(ss.str());
     CHECK(J.at("potential").s == "Zhou04-EAM", "results/NiAl/report.json potential is %s", J.at("potential").s.c_str());
     bool found = false;
+    int compared = 0;
     for (const auto& c : J.at("candidates").a) {
-        if (c.at("label").s != "B2 NiAl") continue;
-        found = true;
-        CHECK(std::abs(c.at("ef").n - b2->ef) < kTolRecord, "results/NiAl/report.json B2 NiAl ef %.7f vs computed %.7f", c.at("ef").n, b2->ef);
+        if (c.at("source").s != "prototype") continue;
+        const Candidate* fresh = nullptr;
+        for (const auto& k : R.candidates) if (k.source == "prototype" && k.label == c.at("label").s) fresh = &k;
+        CHECK(fresh != nullptr, "results/NiAl/report.json prototype %s is not among the computed ones", c.at("label").s.c_str());
+        if (!fresh) continue;
+        ++compared;
+        found = found || fresh == b2;
+        // report.json has 6 significant digits, which for |ef| < 1 eV/atom is within kTolRecord
+        CHECK(std::abs(c.at("ef").n - fresh->ef) < kTolRecord, "results/NiAl/report.json %s ef %.7f vs computed %.7f", fresh->label.c_str(), c.at("ef").n, fresh->ef);
     }
     CHECK(found, "results/NiAl/report.json has no B2 NiAl candidate");
+    CHECK(compared == n_proto, "results/NiAl/report.json has %d of the %d computed prototypes", compared, n_proto);
 }
 
 static void test_eam_scope() {

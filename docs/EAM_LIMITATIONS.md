@@ -39,8 +39,12 @@ What this shows:
 
 `eam_nial` pins B2 Ef (+0.0676 ± 0.002), the lowest prototype (−0.0092, L1₂ NiAl₃), the equiatomic ordering and the
 prototype-only hull, states the failure as inequalities (Ef > 0, more than 0.5 eV from experiment, no prototype binding by
-more than 50 meV), and checks `results/NiAl/report.json` against a fresh computation. It runs in well under a second
-(prototypes only: no Monte Carlo, no screening), so it is in the default `ctest`.
+more than 50 meV), and checks the ordered prototypes in `results/NiAl/report.json`, B2 among them, against a fresh
+computation. It runs in well under a second (prototypes only: no Monte Carlo, no screening), so it is in the default
+`ctest`. The record's solid-solution and Monte Carlo entries are not checked: random orderings and annealing amplify
+floating-point differences between builds, and the record was made by a `-march=native` build (the CLI's flags in its
+commit). A portable build of today's code gives the same prototypes and the same seven verdicts, but puts MC-bcc NiAl₃ at
+−11.2 instead of −10.4 meV/atom.
 
 A failure of `eam_nial` means the EAM failure *changed*, and the message says which README paragraph, which page (this
 one), which result files and which code (the flag below) to update together.
