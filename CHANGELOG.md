@@ -54,6 +54,10 @@
 - CTest groups `lj`, `external`, `external_relax`, `external_errors` and `external_cli` (`tests/test_external.cpp`).
 
 ### Fixed
+- `report.json` escapes every string: the element and potential names, `source` and `parent` were written raw, and
+  `json_escape` passed control characters through. A worker names itself in its handshake, so a quote or a newline in
+  that name made the report invalid JSON. Control characters now become `\n`, `\t` or `\u00XX`; reports whose strings
+  need no escaping are unchanged.
 - `ExternalPotential` waits up to 2 s, not 0.2 s, for the worker's exit once the socket is closed (end of file on
   reading, a broken pipe on writing), so the error message carries the exit status or the signal. On one CI run, on a
   GitHub runner that dumps the cores of crashed processes, `external_errors` failed with "worker closed its output

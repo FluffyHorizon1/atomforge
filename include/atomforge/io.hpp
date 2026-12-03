@@ -1,6 +1,7 @@
 // atomforge — structure + report output
 #pragma once
 #include "search.hpp"
+#include <cstdio>
 #include <fstream>
 #include <stdexcept>
 #include <iomanip>
@@ -45,23 +46,32 @@ inline void write_extxyz(const std::string& path, const Structure& s, const std:
     check_write(f, path);
 }
 
+// The body of a JSON string: quote, backslash and control characters escaped; UTF-8 passes through unchanged.
 inline std::string json_escape(const std::string& s) {
-    std::string o; for (char c : s) { if (c == '"' || c == '\\') o += '\\'; o += c; } return o;
+    std::string o;
+    for (unsigned char c : s) {
+        if (c == '"' || c == '\\') { o += '\\'; o += char(c); }
+        else if (c == '\n') o += "\\n";
+        else if (c == '\t') o += "\\t";
+        else if (c < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", unsigned(c)); o += b; }
+        else o += char(c);
+    }
+    return o;
 }
 
 inline void write_report_json(const std::string& path, const SearchResult& R) {
     std::ofstream f(path);
     if (!f) throw std::runtime_error("cannot write " + path);
-    f << std::setprecision(6) << "{\n  \"system\": [\"" << R.A << "\", \"" << R.B << "\"],\n"
-      << "  \"potential\": \"" << R.potential << "\",\n"
-      << "  \"reference\": {\"" << R.A << "\": {\"phase\": \"" << json_escape(R.refA) << "\", \"mu\": " << R.muA << "}, \""
-      << R.B << "\": {\"phase\": \"" << json_escape(R.refB) << "\", \"mu\": " << R.muB << "}},\n  \"hull\": [";
+    f << std::setprecision(6) << "{\n  \"system\": [\"" << json_escape(R.A) << "\", \"" << json_escape(R.B) << "\"],\n"
+      << "  \"potential\": \"" << json_escape(R.potential) << "\",\n";
+    f << "  \"reference\": {\"" << json_escape(R.A) << "\": {\"phase\": \"" << json_escape(R.refA) << "\", \"mu\": " << R.muA << "}, \""
+      << json_escape(R.B) << "\": {\"phase\": \"" << json_escape(R.refB) << "\", \"mu\": " << R.muB << "}},\n  \"hull\": [";
     for (std::size_t k = 0; k < R.hull.size(); ++k) f << (k ? ", " : "") << "{\"x\": " << R.hull[k].x << ", \"ef\": " << R.hull[k].ef << ", \"id\": " << R.hull[k].id << "}";
     f << "],\n  \"candidates\": [\n";
     for (std::size_t k = 0; k < R.candidates.size(); ++k) {
         const auto& c = R.candidates[k];
-        f << "    {\"id\": " << c.id << ", \"label\": \"" << json_escape(c.label) << "\", \"source\": \"" << c.source
-          << "\", \"parent\": \"" << c.parent << "\", \"natoms\": " << c.relaxed.size() << ", \"x\": " << c.x
+        f << "    {\"id\": " << c.id << ", \"label\": \"" << json_escape(c.label) << "\", \"source\": \"" << json_escape(c.source)
+          << "\", \"parent\": \"" << json_escape(c.parent) << "\", \"natoms\": " << c.relaxed.size() << ", \"x\": " << c.x
           << ", \"e_per_atom\": " << c.e_per_atom << ", \"ef\": " << c.ef << ", \"e_hull\": " << c.e_hull
           << ", \"vol_per_atom\": " << c.vol_per_atom << ", \"converged\": " << (c.converged ? "true" : "false");
         if (c.screened) {
