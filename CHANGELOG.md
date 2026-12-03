@@ -49,17 +49,22 @@
   `--check BACKEND` exits 77 when a backend's packages are missing.
 - `LennardJones` (`include/atomforge/lj.hpp`): native truncated-and-shifted Lennard-Jones, used to cross-check the bridge.
 - `atomforge relax`: `--potential eam|lj[:eps,sigma,rc]|external:CMD`, `--volume`, `--cell`, `--fmax`,
-  `--elastic`/`--no-elastic`, `--worker-timeout`, `--worker-log`. The default EAM output is unchanged.
+  `--elastic`/`--no-elastic`, `--phonons`, `--phonon-supercell N`, `--worker-timeout S`, `--worker-hello-timeout S`
+  (`inf`: no deadline), `--worker-log PATH`. Exit status 1 for usage and argument errors (an unknown option or
+  prototype, a bad value, a bad `--potential`), 2 for failures while running (an unsupported element, a worker
+  failure). The default EAM output is unchanged.
 - `atomforge search --potential eam|lj[:...]|external:CMD` and `binary_search(A, B, pot, opt)`: the whole search through
-  any `Potential`. Also `--volume VA,VB`, `--prototypes`, `--no-ss`, `--no-mc`, and `SearchOptions::volume_per_atom`,
-  `prototypes`, `ss_parents`, `ss_fractions`, `phonons`. `ExternalPotential` refuses concurrent `evaluate()` calls.
+  any `Potential`. Also `--volume VA,VB`, `--prototypes`, `--no-ss`, `--no-mc`, `--phonons`, `--phonon-supercell N`,
+  `--worker-timeout S`, `--worker-log PATH`, and `SearchOptions::volume_per_atom`, `prototypes`, `ss_parents`,
+  `ss_fractions`, `phonons`. `ExternalPotential` refuses concurrent `evaluate()` calls.
 - Finite-displacement phonons (`include/atomforge/phonons.hpp`): force constants, acoustic sum rule, dynamical matrix,
   dynamical stability on the commensurate q grid, reported as `not assessed` when the supercell is too small (Γ only),
   and the sum-rule violation before correction. `relax --phonons`, `search --phonons` (verdicts `STABLE (... +
   dynamically stable)`, `UNSTABLE (imaginary phonons)`, `phonons not assessed`), and an additive `screen.phonons` block
   in `report.json` (`assessed`, `asr_violation_eV_A2`, `min_width_A`).
 - CTest groups `external_search`, `phonons`, `phonons_lj`, `phonons_basis`, `phonons_asr` and `phonons_search`.
-- CTest groups `lj`, `external`, `external_relax`, `external_errors` and `external_cli` (`tests/test_external.cpp`).
+- CTest groups `lj`, `external`, `external_relax`, `external_errors`, `external_cli`, `external_json`,
+  `external_locale` and `external_cli_args` (`tests/test_external.cpp`).
 
 ### Changed
 - `external_mace` (#41) checks the formation energies of B2 NiAl and, new, L1₂ Ni₃Al to within 0.01 eV/atom of the
@@ -68,6 +73,13 @@
   `mace backend (gcc)` job now prints its values, to record the variation between hosts.
 
 ### Fixed
+- Without a Python 3 interpreter, `ctest` reported the three `nial_results_*` entries as failed ("Could not find
+  executable python3", Not Run). They are now registered only when CMake finds one; they still run `python3` from PATH.
+- Stale documentation: the README's test count and timings, its list of test sources and table of CTest entries
+  (`materials_*`, `nial_results_*`), which `external*` groups need `python3`, the worker timeouts behind "it never
+  hangs", and the phonon supercell for a worker without a cutoff; `docs/EXTERNAL_PROTOCOL.md` on what `cutoff` and
+  `masses` are used for; CONTRIBUTING's "no CTest suite on `main`"; and the CHANGELOG's lists of `relax` and `search`
+  options, exit codes and `external_*` groups.
 - The materials sidecar of a search through another potential no longer calls its numbers classical EAM.
   `atomforge_computed.fidelity` is `classical-lj` for `--potential lj`, `external` for `--potential external:...` (whose
   fidelity is that of the worker's backend) and `unknown` for any other `Potential`, and the caveat and the placeholders'

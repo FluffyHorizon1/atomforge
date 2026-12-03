@@ -21,8 +21,9 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 
 Options: `-DATOMFORGE_NATIVE=ON` adds `-march=native` (off by default, so binaries are portable);
 `-DATOMFORGE_BUILD_TESTS=OFF` skips the `tests/` suite (the CLI `validate` CTest entry is always registered). Tests run with `ctest --test-dir build --output-on-failure`
-(68 s for all 36 entries run one at a time on the 4-core cloud box used for this README, without PySCF and MACE installed, so
-that `external_pyscf` and `external_mace` are skipped; 26 s for `ctest -LE slow`; see [Testing](#testing)).
+(72 s for all 41 entries run one at a time on the 4-core cloud box used for this README, without PySCF and MACE installed, so
+that `external_pyscf`, `external_mace`, `nial_results_table` and `nial_results_scf` are skipped; 28 s for `ctest -LE slow`;
+see [Testing](#testing)).
 
 Every candidate is written as **POSCAR** (VASP / Quantum ESPRESSO via ASE) and **extended XYZ** (OVITO, ASE).
 Hull structures can go straight to DFT for verification.
@@ -103,7 +104,9 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
 
 ## Testing
 
-`ctest` runs `tests/test_atomforge.cpp`, `tests/test_external.cpp`, `tests/test_phonons.cpp` and `tests/test_materials_contract.cpp` (custom `CHECK` macros, one CTest entry per group, labels shown in brackets):
+`ctest` runs `tests/test_atomforge.cpp`, `tests/test_external.cpp`, `tests/test_phonons.cpp`, `tests/test_materials_contract.cpp`
+and `tests/test_eam_limits.cpp` (custom `CHECK` macros, one CTest entry per group, labels shown in brackets), the CLI's
+`validate`, and `tests/check_nial_results.py`:
 
 | group | what it checks |
 |-------|----------------|
@@ -136,13 +139,24 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
 | `eam_nial` [physics, eam] | the Ni–Al known failure, pinned: B2 NiAl Ef = +0.0676 eV/atom (calorimetry −0.685), B2 above L1₁/L1₀, no prototype bound by more than 50 meV, and the ordered prototypes in `results/NiAl/report.json` equal to a fresh computation. Fails, saying what to update, if the failure changes in either direction |
 | `eam_scope` [unit, eam] | the Zhou04 table is the 17 metals; O, N, Si and Nb have no parameters and `ZhouEAM` / `binary_search` refuse them, so AlOx, Ta/Nb oxides, TiN and Si cannot be set up |
 | `eam_known_failure` [cli, eam] | a Ni–Al run with the EAM, in either order, is flagged: `binary_search` sets `known_failure` and appends `(EAM known failure; not evidence)` to every verdict, and `report.json` and the materials sidecar carry the `known_failure` object; the CLI prints the warning first on stderr for `search` and `relax` and a reminder after the `search` results, with stdout unchanged apart from the marked verdicts. Cu–Au, single elements and Ni–Al with `--potential lj` are not flagged, and argument errors exit 1 before the warning |
+| `nial_results_best` [pyscf] | `tests/check_nial_results.py best`: the Ni–Al best estimates and error bars recomputed from `results/NiAl_pyscf_convergence.json` match the table, and every published "−0.ddd ± 0.ddd" in README, CHANGELOG and `docs/EAM_LIMITATIONS.md` is one of them. Python only, so it also runs outside the pyscf job |
+| `nial_results_table`, `nial_results_scf` [pyscf] | the convergence table regenerated from the JSON equals `results/NiAl_pyscf_convergence.txt`; three stored SCFs recomputed to 1e-8 Ha. Skipped (exit 77) without PySCF |
 | `structure_misc` [unit] | composition, fraction and supercell bookkeeping; errors for unknown elements, prototypes and parent lattices |
 | `io` [unit] | writers throw `cannot write` on unwritable paths; POSCAR, extended XYZ and `report.json` writers checked against the in-memory structure, `report.json` parsed as strict JSON (escaping, empty and real search results) |
+| `materials_schema` [materials, unit] | the forge.materials.v0 sidecar of a synthetic result: the contract's top-level fields, `produced_by`, the three quantities with unit and `maps_to`, `atomforge_computed` |
+| `materials_placeholders` [materials, unit] | `Q_dielectric`, `loss_tangent` and `junction_gap_ueV` are null, flagged `placeholder` and listed; qpuforge's defaults appear only under `qpuforge_default_for_reference` |
+| `materials_determinism` [materials, unit] | the same input gives the same bytes, from the string and from the file writer; the default timestamp is ISO-8601 UTC; an unwritable path throws |
+| `materials_roundtrip` [materials, unit] | numbers and escaped strings survive writing and parsing; non-finite numbers become null; the top-level key order is fixed |
+| `materials_method` [materials, unit] | `atomforge_computed.fidelity`, caveat and placeholder reasons follow the potential: the EAM text exactly as before, and `classical-lj`, `external` or `unknown` with no mention of EAM otherwise |
+| `materials_real_search` [materials, physics, slow] | a tiny Cu–Au search: references and hull phases mirror the `SearchResult`, elastic constants and verdicts of screened phases, byte-identical on a rerun |
 | `cli` [unit, cli, slow] | the `atomforge` executable: unknown, missing, non-numeric and out-of-range `search` arguments fail fast; usage and error exit codes, `elements`, `relax` (stable and Born-unstable cases), and a reduced `search` whose `report.json` and structure files are cross-checked. Runs as `test_atomforge cli <path-to-atomforge>`; the executable checks are skipped without the path |
 
 It does not cover the Monte Carlo ordering search beyond the reduced hull and CLI runs, or MD thermodynamics beyond the
 shift-invariance check.
-The `external*` groups need `python3` and are reported as skipped (exit 77) without it. `external_pyscf` is also skipped
+The groups that start a worker (`external`, `external_relax`, `external_errors`, `external_search`, `external_cli`,
+`external_pyscf`, `external_mace`) need `python3` and are reported as skipped (exit 77) without it; `external_json` and
+`external_cli_args` do not, and `external_locale` skips only its handshake check. The `nial_results_*` entries are
+registered only when CMake finds a Python 3 interpreter. `external_pyscf` is also skipped
 without the `pyscf` module, and `external_mace` without `mace-torch` or without a model file named by
 `ATOMFORGE_MACE_MODEL`. CI runs these two in jobs of their own (`pyscf backend`, `mace backend`), which install the
 packages (`pip install pyscf==2.15.1`; torch 2.15.0 CPU, `mace-torch==0.3.17` and `ase==3.30.0`), fetch `mace-mpa-0-medium.model` from
@@ -168,7 +182,9 @@ more.
 process and reads back the energy, forces and virial. The worker is started once and kept for the whole relaxation or search;
 messages are line-delimited JSON, versioned (protocol 1) and specified in [docs/EXTERNAL_PROTOCOL.md](docs/EXTERNAL_PROTOCOL.md).
 The worker's stderr goes to a log file. A worker that cannot start, exits, times out, or answers with malformed JSON, the
-wrong shape or a NaN raises `ExternalPotentialError` with the end of that log; it never hangs.
+wrong shape or a NaN raises `ExternalPotentialError` with the end of that log. It does not hang: the handshake has 60 s
+and each evaluation an hour by default (`--worker-hello-timeout S`, `--worker-timeout S`), and only a timeout set to `inf`
+waits without a limit.
 
 `quantum/worker.py` is the reference worker, with three backends:
 
@@ -422,12 +438,12 @@ Oxides, nitrides and covalent solids need DFT or reactive potentials.
 ## Phonons
 
 `include/atomforge/phonons.hpp` computes harmonic phonons by finite displacements. Each atom of the cell is displaced
-by ±0.01 Å in a supercell whose faces are at least twice the cutoff apart, which gives the force constants by central
-differences. The acoustic sum rule is imposed on the self term, and the dynamical matrix is built with minimum-image
+by ±0.01 Å in a supercell whose faces are at least twice the cutoff apart (10 Å apart for a worker that reports no cutoff,
+as the `pyscf` and `mace` backends do), which gives the force constants by central differences. The acoustic sum rule is imposed on the self term, and the dynamical matrix is built with minimum-image
 weights. Frequencies at the q-points commensurate with the supercell are exact for those force constants, so the
 stability check samples that grid, not a band path. A structure is dynamically stable when no mode is below −0.1 THz on
 that grid. The check counts only when the supercell has at least two cells along every lattice vector and faces at least
-one cutoff apart. Otherwise it is reported as `not assessed`: a Γ-only (1×1×1) check always passes, because the sum rule
+one cutoff apart (without a cutoff, only the first condition applies). Otherwise it is reported as `not assessed`: a Γ-only (1×1×1) check always passes, because the sum rule
 zeroes the acoustic modes there, so bcc Cu at 1×1×1 is `not assessed`, not stable. Imaginary modes on any grid still mean
 `dynamically UNSTABLE`. The size of the sum-rule correction, max |Σⱼ Φ|, is reported as `asr_violation`. It is 1e-13
 eV/Å² for the EAM, and it shows egg-box errors of a DFT grid: a synthetic 0.05 eV/Å² egg box is reported as 0.0498, the
