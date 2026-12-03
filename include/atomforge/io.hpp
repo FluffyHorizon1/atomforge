@@ -64,6 +64,14 @@ inline void write_report_json(const std::string& path, const SearchResult& R) {
     if (!f) throw std::runtime_error("cannot write " + path);
     f << std::setprecision(6) << "{\n  \"system\": [\"" << json_escape(R.A) << "\", \"" << json_escape(R.B) << "\"],\n"
       << "  \"potential\": \"" << json_escape(R.potential) << "\",\n";
+    // Only for a pair the potential is documented to get wrong (eam_limits.hpp); other reports are unchanged.
+    if (R.known_failure) {
+        const KnownFailure& k = *R.known_failure;
+        f << "  \"known_failure\": {\"id\": \"" << json_escape(k.id) << "\", \"system\": \"" << json_escape(k.system)
+          << "\", \"summary\": \"" << json_escape(k.summary) << "\", \"doc\": \"" << json_escape(kEamLimitsDoc)
+          << "\", \"use_instead\": \"" << json_escape(kKnownFailureUseInstead) << "\", \"verdict_suffix\": \""
+          << json_escape(kKnownFailureSuffix) << "\"},\n";
+    }
     f << "  \"reference\": {\"" << json_escape(R.A) << "\": {\"phase\": \"" << json_escape(R.refA) << "\", \"mu\": " << R.muA << "}, \""
       << json_escape(R.B) << "\": {\"phase\": \"" << json_escape(R.refB) << "\", \"mu\": " << R.muB << "}},\n  \"hull\": [";
     for (std::size_t k = 0; k < R.hull.size(); ++k) f << (k ? ", " : "") << "{\"x\": " << R.hull[k].x << ", \"ef\": " << R.hull[k].ef << ", \"id\": " << R.hull[k].id << "}";

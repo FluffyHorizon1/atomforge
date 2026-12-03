@@ -139,6 +139,8 @@ static int cmd_relax(int argc, char** argv) {
     const auto pot = make_potential(spec, els, xo);
     if (volume == 0 && (!ZhouEAM::lookup(A) || !ZhouEAM::lookup(B)))
         throw std::runtime_error("no Zhou04 reference volume for " + (ZhouEAM::lookup(A) ? B : A) + ": pass --volume (A^3/atom)");
+    // A pair this potential is documented to get wrong (Ni-Al with the EAM): warn on stderr; stdout is unchanged.
+    if (const auto known = eam_known_failure(pot->name(), A, B)) std::fputs(known_failure_warning(*known).c_str(), stderr);
     Structure s = P->build(0, ib);
     detail::scale_to_volume(s, volume > 0 ? volume : detail::vegard_volume(A, B, s.fraction(ib)));
     const auto t0 = std::chrono::steady_clock::now();
@@ -268,6 +270,9 @@ static int cmd_search(int argc, char** argv) {
     }
     const auto t0 = std::chrono::steady_clock::now();
     const auto pot = make_potential(spec, {A, B}, xo);
+    // A pair this potential is documented to get wrong (Ni-Al with the EAM) still runs, flagged: a warning on stderr now
+    // and after the results, the verdicts marked, and a "known_failure" object in report.json.
+    if (const auto known = eam_known_failure(pot->name(), A, B)) std::fputs(known_failure_warning(*known).c_str(), stderr);
     auto R = binary_search(A, B, *pot, opt);
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 
@@ -305,6 +310,10 @@ static int cmd_search(int argc, char** argv) {
         std::printf("\n%ld worker evaluations (worker log: %s)\n", ext->evaluations(), ext->log_path().c_str());
     std::printf("\nwrote %s/report.json and %zu structures (POSCAR + extxyz) in %.1f s\n", out.c_str(), R.candidates.size(), secs);
     if (materials) std::printf("wrote %s/materials-contract-%s%s.json (forge.materials.v0; Q_dielectric, loss_tangent, junction_gap_ueV are placeholders)\n", out.c_str(), A.c_str(), B.c_str());
+    if (R.known_failure) {
+        std::fflush(stdout);   // after the table on a terminal, where both streams interleave
+        std::fputs(known_failure_reminder(*R.known_failure).c_str(), stderr);
+    }
     return 0;
 }
 

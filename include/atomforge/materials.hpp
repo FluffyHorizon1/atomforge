@@ -197,6 +197,13 @@ inline std::string materials_contract_json(const SearchResult& R, const Material
       << "    \"fidelity\": " << str(mt.fidelity) << ",\n"
       << "    \"units\": {\"energy\": \"eV/atom\", \"volume\": \"A^3/atom\", \"length\": \"A\", \"angle\": \"deg\", \"elastic\": \"GPa\"},\n"
       << "    \"caveat\": " << str(mt.caveat) << ",\n";
+    // Only for a pair the potential is documented to get wrong (eam_limits.hpp); the verdicts below then end in the suffix.
+    if (R.known_failure) {
+        const KnownFailure& k = *R.known_failure;
+        o << "    \"known_failure\": {\"id\": " << str(k.id) << ", \"system\": " << str(k.system) << ", \"summary\": " << str(k.summary)
+          << ", \"doc\": " << str(kEamLimitsDoc) << ", \"use_instead\": " << str(kKnownFailureUseInstead)
+          << ", \"verdict_suffix\": " << str(kKnownFailureSuffix) << "},\n";
+    }
 
     o << "    \"references\": {\n";
     const std::string elA = R.A, elB = R.B;

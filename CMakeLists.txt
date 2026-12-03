@@ -167,6 +167,10 @@ if(ATOMFORGE_BUILD_TESTS)
   set_tests_properties(eam_nial PROPERTIES LABELS "physics eam" TIMEOUT 300)
   add_test(NAME eam_scope COMMAND test_eam_limits eam_scope)
   set_tests_properties(eam_scope PROPERTIES LABELS "unit eam" TIMEOUT 120)
+  # The flag on a Ni-Al run with the EAM (include/atomforge/eam_limits.hpp): library, report.json, sidecar, and the CLI's
+  # warning, so it needs the executable's path.
+  add_test(NAME eam_known_failure COMMAND test_eam_limits eam_known_failure $<TARGET_FILE:atomforge_cli>)
+  set_tests_properties(eam_known_failure PROPERTIES LABELS "cli eam" TIMEOUT 300)
 endif()
 
 # Headline Ni-Al numbers. nial_results_best is Python and the JSON only, so it runs in every job.

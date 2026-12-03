@@ -42,7 +42,8 @@ Writes the interchange sidecar defined in qpuforge
   `structures_ref`, and an additive optional block `atomforge_computed` with elemental references and hull phases
   (energies, formation energies, cell edges and angles, Born elastic constants). `atomforge_computed.fidelity` says what
   made them: `classical-eam` for the EAM (not DFT), `classical-lj` for `--potential lj`, or `external` for a worker, whose
-  fidelity is that of its backend and settings.
+  fidelity is that of its backend and settings. A Ni–Al run with the EAM also carries `atomforge_computed.known_failure`
+  ([Validation](#validation)).
 - **Placeholders (not computed, `value: null`, `status: "placeholder"`):** `Q_dielectric`, `loss_tangent`,
   `junction_gap_ueV`. They are listed in the top-level `placeholders` array. Do not copy them into a chip JSON.
 
@@ -95,7 +96,10 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
   runs and their limits.
   The failure is pinned, not hidden: `eam_nial` asserts the current known-bad numbers (and fails if they change), and
   [docs/EAM_LIMITATIONS.md](docs/EAM_LIMITATIONS.md) lists it with the other EAM limitations and the QPU-stack materials the
-  EAM cannot treat at all (no O, N, Si or Nb parameters).
+  EAM cannot treat at all (no O, N, Si or Nb parameters). A Ni–Al run with the EAM is flagged, not refused: `search` and
+  `relax` print a warning on stderr that names that page and the `--potential external:` route, every stability verdict
+  ends in `(EAM known failure; not evidence)`, and `report.json` carries a `known_failure` object (test
+  `eam_known_failure`).
 
 ## Testing
 
@@ -131,6 +135,7 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
 | `md_invariance` [physics, symmetry] | `run_md` averages and final positions unchanged when the start structure's atoms are shifted by lattice vectors (including shifts that make `run_md` wrap) |
 | `eam_nial` [physics, eam] | the Ni–Al known failure, pinned: B2 NiAl Ef = +0.0676 eV/atom (calorimetry −0.685), B2 above L1₁/L1₀, no prototype bound by more than 50 meV, and `results/NiAl/report.json` equal to a fresh computation. Fails, saying what to update, if the failure changes in either direction |
 | `eam_scope` [unit, eam] | the Zhou04 table is the 17 metals; O, N, Si and Nb have no parameters and `ZhouEAM` / `binary_search` refuse them, so AlOx, Ta/Nb oxides, TiN and Si cannot be set up |
+| `eam_known_failure` [cli, eam] | a Ni–Al run with the EAM, in either order, is flagged: `binary_search` sets `known_failure` and appends `(EAM known failure; not evidence)` to every verdict, and `report.json` and the materials sidecar carry the `known_failure` object; the CLI prints the warning first on stderr for `search` and `relax` and a reminder after the `search` results, with stdout unchanged apart from the marked verdicts. Cu–Au, single elements and Ni–Al with `--potential lj` are not flagged, and argument errors exit 1 before the warning |
 | `structure_misc` [unit] | composition, fraction and supercell bookkeeping; errors for unknown elements, prototypes and parent lattices |
 | `io` [unit] | writers throw `cannot write` on unwritable paths; POSCAR, extended XYZ and `report.json` writers checked against the in-memory structure, `report.json` parsed as strict JSON (escaping, empty and real search results) |
 | `cli` [unit, cli, slow] | the `atomforge` executable: unknown, missing, non-numeric and out-of-range `search` arguments fail fast; usage and error exit codes, `elements`, `relax` (stable and Born-unstable cases), and a reduced `search` whose `report.json` and structure files are cross-checked. Runs as `test_atomforge cli <path-to-atomforge>`; the executable checks are skipped without the path |

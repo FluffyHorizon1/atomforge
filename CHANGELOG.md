@@ -3,6 +3,14 @@
 ## [Unreleased]
 
 ### Added
+- EAM known-failure flag (#28; `include/atomforge/eam_limits.hpp`). A Ni–Al run with the built-in Zhou04 EAM, the
+  documented failure in `docs/EAM_LIMITATIONS.md`, still runs but is flagged: `binary_search` sets
+  `SearchResult::known_failure` and appends `(EAM known failure; not evidence)` to every stability verdict;
+  `report.json` gains a top-level `known_failure` object after `potential` (`id` `zhou04-eam:Ni-Al`, `system`,
+  `summary`, `doc`, `use_instead`, `verdict_suffix`), and the materials sidecar the same object inside
+  `atomforge_computed`; `atomforge search` and `relax` print a warning on stderr naming the page and the
+  `--potential external:` route, and `search` repeats it in one line after the results. Reports, sidecars and output of
+  every other run are unchanged, and so are exit codes. New CTest group `eam_known_failure` [cli, eam].
 - CI: the report-only `coverage (gcc)` job in `.github/workflows/ci.yml` is a separate gcc Debug
   build with `--coverage` at `-O0` (no sanitizers), runs `ctest -LE smoke -j2` including tests
   labelled `slow`, captures lcov (excluding `/usr`, `tests` and third-party paths), writes
