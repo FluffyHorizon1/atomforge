@@ -6,9 +6,10 @@
 #
 # qpuforge ref: hard-pinned to d01a3e14d10c6438b82b78153ecd64cb569ede2c (d01a3e1) on pull_request and push.
 # workflow_dispatch may override that pin with the qpuforge_ref input. The repository variable QPUFORGE_REF is
-# not consulted. The resolved ref is printed before checkout. If qpuforge is private, add a read-only token for
-# it as the secret QPUFORGE_READ_TOKEN (contents: read on FluffyHorizon1/qpuforge); without it the default
-# GITHUB_TOKEN is used, which can only read public repositories. Neither checkout persists credentials.
+# not consulted. The resolved ref is printed before the qpuforge checkout. If qpuforge is private, add a
+# read-only token for it as the secret QPUFORGE_READ_TOKEN (contents: read on FluffyHorizon1/qpuforge); without
+# it the default GITHUB_TOKEN is used, which can only read public repositories. Neither checkout persists
+# credentials.
 name: qpuforge reader cross-check
 
 on:
@@ -43,7 +44,6 @@ jobs:
       QPUFORGE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.qpuforge_ref || 'd01a3e14d10c6438b82b78153ecd64cb569ede2c' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
         with:
           persist-credentials: false
 
