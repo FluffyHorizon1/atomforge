@@ -8,7 +8,7 @@
 # 2. `qpuforge analyze <Alpha-1 v1.1> --materials <that file>` must exit 0, print that it read a forge.materials.v0
 #    sidecar, report every quantity as a skipped placeholder and apply nothing.
 # 3. When the qpuforge source contains `materials apply` (src/qpuforge.cpp defines cmd_materials; the pinned
-#    reader 9b3b54d does), the sidecar is also saved into a chip copy, whose materials_source must carry the
+#    reader d01a3e1 does), the sidecar is also saved into a chip copy, whose materials_source must carry the
 #    sidecar's SHA-256. A failed `qpuforge materials --help` is not a reason to skip that check.
 # Exit 0 when every check passes, 1 when a check fails, 2 on bad usage or a missing input.
 # Needs bash, grep and sha256sum. Commands are run directly; nothing is eval'd.

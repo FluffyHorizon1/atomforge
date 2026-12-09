@@ -46,16 +46,17 @@
 - CTest groups `lj`, `external`, `external_relax`, `external_errors` and `external_cli` (`tests/test_external.cpp`).
 
 ### Fixed
-- CI: `qpuforge reader reads atomforge's sidecar` fails the workflow when the reader fails. Run steps use
-  `bash -eo pipefail`. The cross-check saves the script's exit code, prints and publishes the output, then exits with
-  that code. `tools/qpuforge_crosscheck.sh` uses `set -euo pipefail`, runs each command directly, and exits 2 on bad
-  usage or a missing input and 1 when a check fails. It requires qpuforge to print that it read a `forge.materials.v0`
-  sidecar, and it runs `materials apply` whenever the qpuforge source defines that command. On `pull_request` and
-  `push` qpuforge is hard-pinned to `9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037` (`9b3b54d`); a pinned run fails if the
-  checked-out SHA is not that commit. Only a `workflow_dispatch` input may override the pin. `QPUFORGE_REF` is not
-  read. The job prints the resolved ref, both checkouts set `persist-credentials: false`, and a missing cross-check
-  artifact is a warning. Every `pull_request` workflow cancels a superseded pull-request run, and a `push` trigger
-  that ran on every branch now runs on `main`.
+- CI: `qpuforge reader reads atomforge's sidecar` fails the workflow when the reader fails. Run steps use `bash -eo
+  pipefail`. The cross-check saves the script's exit code, prints and publishes the output, then exits with that code.
+  `tools/qpuforge_crosscheck.sh` uses `set -euo pipefail`, runs each command directly, and exits 2 on bad usage or a
+  missing input and 1 when a check fails. It requires qpuforge to print that it read a `forge.materials.v0` sidecar,
+  and it runs `materials apply` whenever the qpuforge source defines that command. On `pull_request` and `push`
+  qpuforge is hard-pinned to `d01a3e14d10c6438b82b78153ecd64cb569ede2c` (`d01a3e1`, qpuforge `main` on 2026-12-09); a
+  pinned run fails if the checked-out SHA is not that commit. The pin moved from the pre-freeze `9b3b54d`; qpuforge's
+  `src/` and `include/`, and so the sidecar reader, are identical between the two commits. Only a `workflow_dispatch`
+  input may override the pin. `QPUFORGE_REF` is not read. The job prints the resolved ref, both checkouts set
+  `persist-credentials: false`, and a missing cross-check artifact is a warning. Every `pull_request` workflow cancels
+  a superseded pull-request run, and a `push` trigger that ran on every branch now runs on `main`.
 - `ExternalPotential` waits up to 2 s, not 0.2 s, for the worker's exit once the socket is closed (end of file on
   reading, a broken pipe on writing), so the error message carries the exit status or the signal. On one CI run, on a
   GitHub runner that dumps the cores of crashed processes, `external_errors` failed with "worker closed its output

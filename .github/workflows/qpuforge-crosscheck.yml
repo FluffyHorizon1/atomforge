@@ -4,7 +4,7 @@
 # Fail closed: a reader failure, a bad sidecar, or a qpuforge checkout or build failure fails this job
 # and this workflow.
 #
-# qpuforge ref: hard-pinned to 9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037 (9b3b54d) on pull_request and push.
+# qpuforge ref: hard-pinned to d01a3e14d10c6438b82b78153ecd64cb569ede2c (d01a3e1) on pull_request and push.
 # workflow_dispatch may override that pin with the qpuforge_ref input. The repository variable QPUFORGE_REF is
 # not consulted. The resolved ref is printed before checkout. If qpuforge is private, add a read-only token for
 # it as the secret QPUFORGE_READ_TOKEN (contents: read on FluffyHorizon1/qpuforge); without it the default
@@ -18,9 +18,9 @@ on:
   workflow_dispatch:
     inputs:
       qpuforge_ref:
-        description: "Override the qpuforge pin (9b3b54d) on workflow_dispatch only. Ignored on pull_request and push."
+        description: "Override the qpuforge pin (d01a3e1) on workflow_dispatch only. Ignored on pull_request and push."
         required: false
-        default: "9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037"
+        default: "d01a3e14d10c6438b82b78153ecd64cb569ede2c"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -40,20 +40,21 @@ jobs:
     timeout-minutes: 30
     env:
       # pull_request and push always use the pin. workflow_dispatch uses qpuforge_ref when it is non-empty.
-      QPUFORGE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.qpuforge_ref || '9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037' }}
+      QPUFORGE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.qpuforge_ref || 'd01a3e14d10c6438b82b78153ecd64cb569ede2c' }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+        with:
+          persist-credentials: false
+
       - name: Echo resolved qpuforge ref
         run: |
-          pin=9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037
+          pin=d01a3e14d10c6438b82b78153ecd64cb569ede2c
           echo "resolved qpuforge ref: ${QPUFORGE_REF}"
           if [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] && [ "${QPUFORGE_REF}" != "$pin" ]; then
             echo "pinned run resolved ${QPUFORGE_REF}, expected ${pin}" >&2
             exit 1
           fi
-
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
 
       - name: Check out qpuforge (${{ env.QPUFORGE_REF }})
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -66,7 +67,7 @@ jobs:
 
       - name: Require pinned qpuforge SHA
         run: |
-          pin=9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037
+          pin=d01a3e14d10c6438b82b78153ecd64cb569ede2c
           actual=$(git -C qpuforge rev-parse HEAD)
           echo "resolved qpuforge ref: ${QPUFORGE_REF}"
           echo "checked out qpuforge SHA: ${actual}"

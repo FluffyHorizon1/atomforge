@@ -53,7 +53,7 @@ pinned ref and runs `tools/qpuforge_crosscheck.sh`: `atomforge search Cu Au --qu
 `materials apply`, the saved chip copy must record the sidecar's SHA-256. It is
 the one check that fails when either repository changes the format alone (decision D3, qpuforge
 `docs/design/q16-materials-ingestion.md`). The job fails the workflow when the reader fails. On `pull_request` and
-`push` the qpuforge ref is hard-pinned to `9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037` (`9b3b54d`); the job prints that
+`push` the qpuforge ref is hard-pinned to `d01a3e14d10c6438b82b78153ecd64cb569ede2c` (`d01a3e1`); the job prints that
 resolved ref. A manual run (Actions → "qpuforge reader cross-check" → Run workflow) may override the pin with the
 `qpuforge_ref` input. The repository variable `QPUFORGE_REF` is not used. A private qpuforge needs a read-only token
 in the secret `QPUFORGE_READ_TOKEN`; the checkout does not persist it. Locally:
