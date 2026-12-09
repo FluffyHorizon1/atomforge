@@ -1,44 +1,60 @@
 # Cross-repo check of the forge.materials.v0 sidecar (decision D3, qpuforge docs/design/q16-materials-ingestion.md):
 # build qpuforge's reader at a pinned ref and let it read the sidecar this atomforge commit writes.
 #
-# Non-blocking: the job has continue-on-error, so a qpuforge ref that does not build (or a private qpuforge without
-# a token) shows as a failed step in this workflow but never fails atomforge's own CI (.github/workflows/ci.yml),
-# which stays the merge gate. Make it required only by an explicit branch-protection change.
+# Fail closed: a reader failure, a bad sidecar, or a qpuforge checkout or build failure fails this job
+# and this workflow.
 #
-# qpuforge ref: the workflow_dispatch input `qpuforge_ref`, else the repository variable QPUFORGE_REF, else the
-# pinned fallback below. Pin a branch or a full commit SHA there to reproduce a run. If qpuforge is private, add a
-# read-only token for it as the secret QPUFORGE_READ_TOKEN (contents: read on FluffyHorizon1/qpuforge); without it
-# the default GITHUB_TOKEN is used, which can only read public repositories.
-#
-# Temporary pin: qpuforge is frozen while unexplained pushes on 30 Nov 2026 14:06-14:08 GMT are investigated.
-# The fallback is the known-good pre-freeze commit 9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037 (9b3b54d). Return this
-# to a moving ref once qpuforge is cleared. The QPUFORGE_REF variable still overrides the pin.
+# qpuforge ref: hard-pinned to d01a3e14d10c6438b82b78153ecd64cb569ede2c (d01a3e1) on pull_request and push.
+# workflow_dispatch may override that pin with the qpuforge_ref input. The repository variable QPUFORGE_REF is
+# not consulted. The resolved ref is printed before the qpuforge checkout. If qpuforge is private, add a
+# read-only token for it as the secret QPUFORGE_READ_TOKEN (contents: read on FluffyHorizon1/qpuforge); without
+# it the default GITHUB_TOKEN is used, which can only read public repositories. Neither checkout persists
+# credentials.
 name: qpuforge reader cross-check
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
       qpuforge_ref:
-        description: "qpuforge branch, tag or commit SHA whose sidecar reader to build"
+        description: "Override the qpuforge pin (d01a3e1) on workflow_dispatch only. Ignored on pull_request and push."
         required: false
-        default: "9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037"
+        default: "d01a3e14d10c6438b82b78153ecd64cb569ede2c"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
 
 jobs:
   qpuforge-reader:
     name: qpuforge reader reads atomforge's sidecar
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    continue-on-error: true
     env:
-      # Fallback pin (see header). QPUFORGE_REF overrides it; return the SHA to a moving ref once qpuforge is cleared.
-      QPUFORGE_REF: ${{ inputs.qpuforge_ref || vars.QPUFORGE_REF || '9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037' }}
+      # pull_request and push always use the pin. workflow_dispatch uses qpuforge_ref when it is non-empty.
+      QPUFORGE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.qpuforge_ref || 'd01a3e14d10c6438b82b78153ecd64cb569ede2c' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Echo resolved qpuforge ref
+        run: |
+          pin=d01a3e14d10c6438b82b78153ecd64cb569ede2c
+          echo "resolved qpuforge ref: ${QPUFORGE_REF}"
+          if [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] && [ "${QPUFORGE_REF}" != "$pin" ]; then
+            echo "pinned run resolved ${QPUFORGE_REF}, expected ${pin}" >&2
+            exit 1
+          fi
 
       - name: Check out qpuforge (${{ env.QPUFORGE_REF }})
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,6 +63,18 @@ jobs:
           ref: ${{ env.QPUFORGE_REF }}
           path: qpuforge
           token: ${{ secrets.QPUFORGE_READ_TOKEN || github.token }}
+          persist-credentials: false
+
+      - name: Require pinned qpuforge SHA
+        run: |
+          pin=d01a3e14d10c6438b82b78153ecd64cb569ede2c
+          actual=$(git -C qpuforge rev-parse HEAD)
+          echo "resolved qpuforge ref: ${QPUFORGE_REF}"
+          echo "checked out qpuforge SHA: ${actual}"
+          if [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] && [ "$actual" != "$pin" ]; then
+            echo "pinned run checked out ${actual}, expected ${pin}" >&2
+            exit 1
+          fi
 
       - name: Install toolchain
         run: |
@@ -54,8 +82,10 @@ jobs:
           # intermittently returns 403 and fails apt-get update (see a03).
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list \
                      /etc/apt/sources.list.d/microsoft-prod.sources
-          sudo sed -i '/packages\.microsoft\.com/d' /etc/apt/sources.list \
-            /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
+          shopt -s nullglob
+          for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            sudo sed -i '/packages\.microsoft\.com/d' "$f"
+          done
           ok=0
           for attempt in 1 2 3 4 5; do
             if sudo apt-get -o Acquire::Retries=5 update; then ok=1; break; fi
@@ -77,11 +107,20 @@ jobs:
 
       - name: Cross-check
         run: |
-          echo "atomforge $(git rev-parse HEAD), qpuforge $(git -C qpuforge rev-parse HEAD) (ref $QPUFORGE_REF)" | tee -a "$GITHUB_STEP_SUMMARY"
-          bash tools/qpuforge_crosscheck.sh build/atomforge qpuforge/build/qpuforge qpuforge crosscheck-out | tee crosscheck.txt
-          rc=${PIPESTATUS[0]}
-          { echo '```'; cat crosscheck.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          exit $rc
+          set +e
+          bash tools/qpuforge_crosscheck.sh build/atomforge qpuforge/build/qpuforge qpuforge crosscheck-out >crosscheck.txt
+          rc=$?
+          set -e
+          cat crosscheck.txt
+          {
+            echo '```'
+            cat crosscheck.txt
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+          ref_line="atomforge $(git rev-parse HEAD), qpuforge $(git -C qpuforge rev-parse HEAD) (ref ${QPUFORGE_REF})"
+          echo "$ref_line"
+          echo "$ref_line" >>"$GITHUB_STEP_SUMMARY"
+          exit "$rc"
 
       - name: Upload cross-check output
         if: always()
@@ -89,4 +128,4 @@ jobs:
         with:
           name: qpuforge-crosscheck
           path: crosscheck-out
-          if-no-files-found: ignore
+          if-no-files-found: warn

@@ -28,10 +28,10 @@
   SHA-256 go to the log. The protocol is unchanged.
 - CTest groups `external_pyscf` and `external_mace`, and CI jobs `pyscf backend (gcc)` and `mace backend (gcc)`.
 - CI: `.github/workflows/qpuforge-crosscheck.yml` and `tools/qpuforge_crosscheck.sh` (qpuforge decision D3,
-  2026-11-28). The job builds qpuforge's sidecar reader at a pinned ref (`qpuforge_ref` input, `QPUFORGE_REF` variable,
-  default `main`), runs `search Cu Au --quick --materials` and requires qpuforge to read the sidecar: exit 0, all three
-  quantities skipped as placeholders, nothing applied, and the SHA-256 in a `materials apply --out` copy when that
-  qpuforge has the command. Non-blocking (`continue-on-error`); `ci.yml` is unchanged.
+  2026-11-28). The job builds qpuforge's sidecar reader at a pinned ref, runs `search Cu Au --quick --materials` and
+  requires qpuforge to read the sidecar: exit 0, all three quantities skipped as placeholders, nothing applied, and the
+  SHA-256 in a `materials apply --out` copy when that qpuforge has the command. The pin and the failure behaviour are
+  under Fixed.
 - README: the contract link points at qpuforge `main` instead of commit `f64238f`; the cross-check is documented.
 - `ExternalPotential` (`include/atomforge/external.hpp`): a `Potential` backed by a persistent worker process, speaking
   line-delimited JSON (protocol 1, [docs/EXTERNAL_PROTOCOL.md](docs/EXTERNAL_PROTOCOL.md)). Energy (eV), forces (eV/Å) and
@@ -54,6 +54,17 @@
 - CTest groups `lj`, `external`, `external_relax`, `external_errors` and `external_cli` (`tests/test_external.cpp`).
 
 ### Fixed
+- CI: `qpuforge reader reads atomforge's sidecar` fails the workflow when the reader fails. Run steps use `bash -eo
+  pipefail`. The cross-check saves the script's exit code, prints and publishes the output, then exits with that code.
+  `tools/qpuforge_crosscheck.sh` uses `set -euo pipefail`, runs each command directly, and exits 2 on bad usage or a
+  missing input and 1 when a check fails. It requires qpuforge to print that it read a `forge.materials.v0` sidecar,
+  and it runs `materials apply` whenever the qpuforge source defines that command. On `pull_request` and `push`
+  qpuforge is hard-pinned to `d01a3e14d10c6438b82b78153ecd64cb569ede2c` (`d01a3e1`, qpuforge `main` on 2026-12-09); a
+  pinned run fails if the checked-out SHA is not that commit. The pin moved from the pre-freeze `9b3b54d`; qpuforge's
+  `src/` and `include/`, and so the sidecar reader, are identical between the two commits. Only a `workflow_dispatch`
+  input may override the pin. `QPUFORGE_REF` is not read. The job prints the resolved ref, both checkouts set
+  `persist-credentials: false`, and a missing cross-check artifact is a warning. Every `pull_request` workflow cancels
+  a superseded pull-request run, and a `push` trigger that ran on every branch now runs on `main`.
 - `ExternalPotential` waits up to 2 s, not 0.2 s, for the worker's exit once the socket is closed (end of file on
   reading, a broken pipe on writing), so the error message carries the exit status or the signal. On one CI run, on a
   GitHub runner that dumps the cores of crashed processes, `external_errors` failed with "worker closed its output
