@@ -1,0 +1,78 @@
+# Secret scanning and dependency checks (SCS CI & Security Standard §3, §4).
+#
+#   gitleaks           scans the whole git history on every push, pull request and
+#                      weekly. The CLI is a pinned release binary whose SHA-256 is
+#                      checked before it runs; gitleaks-action is not used because
+#                      it needs a licence key for organisation-owned repositories.
+#                      Findings are redacted in the log. Any finding fails the job.
+#   dependency-review  pull requests only: fails on a newly added dependency with a
+#                      known vulnerability. The dependency graph here is the GitHub
+#                      Actions used by the workflows (there are no package manifests:
+#                      the C++ is header-only and STL-only).
+#
+# No pip-audit job: the repository has no requirements file, pyproject.toml, Pipfile
+# or setup.py to audit. The optional PySCF and MACE packages are installed from
+# version pins inside ci.yml only. Add a requirements file and a `pip-audit -r` step
+# here when the Python tools gain a manifest.
+name: Security
+
+on:
+  push:
+  pull_request:
+  schedule:
+    # Weekly, Monday 05:43 UTC, so new gitleaks rules also run over old history.
+    - cron: "43 5 * * 1"
+  workflow_dispatch:
+
+# Least privilege, as in ci.yml. Neither job writes to the repository or to code scanning.
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+
+jobs:
+  gitleaks:
+    name: gitleaks (full history)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      # From gitleaks_8.30.1_checksums.txt in the v8.30.1 release.
+      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+    steps:
+      - name: Checkout repository (full history)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks (pinned release, checksum verified)
+        run: |
+          curl -sSfL --retry 5 -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" version
+
+      - name: Scan the git history
+        run: |
+          "$RUNNER_TEMP/gitleaks" git . --log-opts="--all" --redact=100 --no-banner --verbose --exit-code 1
+
+  dependency-review:
+    name: dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Dependency review
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          comment-summary-in-pr: never
