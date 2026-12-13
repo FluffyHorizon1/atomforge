@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+- CI: the `qpuforge reader reads atomforge's sidecar` job in `.github/workflows/qpuforge-crosscheck.yml` no longer has
+  `continue-on-error`, so a cross-check failure turns the workflow red (#43). The workflow header and the fallback-pin
+  comment now describe the `9b3b54d` pin as it is, not as a qpuforge freeze (#42). The pin values are unchanged.
+
 ### Added
 - CI: the report-only `coverage (gcc)` job in `.github/workflows/ci.yml` is a separate gcc Debug
   build with `--coverage` at `-O0` (no sanitizers), runs `ctest -LE smoke -j2` including tests
