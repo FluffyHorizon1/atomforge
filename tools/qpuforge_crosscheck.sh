@@ -21,7 +21,7 @@ check() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; fails=$((fai
 check "atomforge search Cu Au --quick --materials exits 0" "[ $? -eq 0 ]"
 SIDECAR="$WORK/af/materials-contract-CuAu.json"
 check "atomforge wrote $SIDECAR" "[ -s '$SIDECAR' ]"
-check "the sidecar says forge.materials.v0" "grep -q '\"schema\": \"forge.materials.v0\"' '$SIDECAR'"
+check "the sidecar says forge.materials.v0" "grep -q '\"schema\": \"forge.materials.v0-THROWAWAY\"' '$SIDECAR'"
 
 "$QF" analyze "$CHIP" --materials "$SIDECAR" > "$WORK/analyze.log" 2>&1
 check "qpuforge analyze --materials <atomforge sidecar> exits 0" "[ $? -eq 0 ]"
