@@ -93,7 +93,8 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
   runs and their limits.
   The failure is pinned, not hidden: `eam_nial` asserts the current known-bad numbers (and fails if they change), and
   [docs/EAM_LIMITATIONS.md](docs/EAM_LIMITATIONS.md) lists it with the other EAM limitations and the QPU-stack materials the
-  EAM cannot treat at all (no O, N, Si or Nb parameters).
+  EAM cannot treat at all (no O, N, Si or Nb parameters). `search` and `relax` on Ni–Al with this EAM warn and name that
+  page; `report.json` sets `eam_known_failure`, and a screen verdict ends with `(EAM known failure; not evidence)`.
 
 ## Testing
 
@@ -128,6 +129,7 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
 | `phonons_lj` [unit, phonons] | Lennard-Jones fcc phonons vs the analytic dispersion (commensurate and interpolated q); force constants through the bridge equal the native ones |
 | `md_invariance` [physics, symmetry] | `run_md` averages and final positions unchanged when the start structure's atoms are shifted by lattice vectors (including shifts that make `run_md` wrap) |
 | `eam_nial` [physics, eam] | the Ni–Al known failure, pinned: B2 NiAl Ef = +0.0676 eV/atom (calorimetry −0.685), B2 above L1₁/L1₀, no prototype bound by more than 50 meV, and `results/NiAl/report.json` equal to a fresh computation. Fails, saying what to update, if the failure changes in either direction |
+| `eam_warn` [physics, eam, cli] | Ni–Al on the Zhou04 EAM warns (`docs/EAM_LIMITATIONS.md`), sets `eam_known_failure` in `report.json`, and suffixes screen verdicts. `search Ni Al --quick` is the CLI check. Cu–Au and elemental Ni do not warn |
 | `eam_scope` [unit, eam] | the Zhou04 table is the 17 metals; O, N, Si and Nb have no parameters and `ZhouEAM` / `binary_search` refuse them, so AlOx, Ta/Nb oxides, TiN and Si cannot be set up |
 | `structure_misc` [unit] | composition, fraction and supercell bookkeeping; errors for unknown elements, prototypes and parent lattices |
 | `io` [unit] | writers throw `cannot write` on unwritable paths; POSCAR, extended XYZ and `report.json` writers checked against the in-memory structure, `report.json` parsed as strict JSON (escaping, empty and real search results) |

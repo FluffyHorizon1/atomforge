@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+- Ni–Al with the built-in Zhou04 EAM: `search` and `relax` warn and name `docs/EAM_LIMITATIONS.md`,
+  `report.json` gains `"eam_known_failure": true`, and screen verdicts are suffixed
+  `(EAM known failure; not evidence)`. Formation energies are unchanged (#28).
+
 ### Added
 - CI: the report-only `coverage (gcc)` job in `.github/workflows/ci.yml` is a separate gcc Debug
   build with `--coverage` at `-O0` (no sanitizers), runs `ctest -LE smoke -j2` including tests

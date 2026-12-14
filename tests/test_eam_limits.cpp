@@ -12,13 +12,28 @@
 // computation, so the committed record cannot drift from the code unnoticed.
 #include "atomforge/atomforge.hpp"
 #include "json_mini.hpp"
+#include <chrono>
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
+#include <poll.h>
 #include <sstream>
 #include <stdexcept>
+#include <string>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <utility>
+#include <vector>
+
+// The CLI path is a compile-time path to the built executable, not a command-line
+// argument. Passing it through argv and popen is what CodeQL reported on #58.
+#ifndef ATOMFORGE_CLI
+#define ATOMFORGE_CLI ""
+#endif
 
 #ifndef ATOMFORGE_SOURCE_DIR
 #define ATOMFORGE_SOURCE_DIR "."
@@ -141,13 +156,146 @@ static void test_eam_scope() {
     }
 }
 
+struct CliRun { int status; std::string out; };
+
+// argv is a list of arguments, not a shell command. until_warning stops once the
+// known-failure line has been printed: that line is written before the search, and
+// `search Ni Al --quick` at -O0 exceeds the coverage job's per-test timeout.
+static CliRun run_cli(const std::vector<std::string>& args, bool until_warning) {
+    if (std::string(ATOMFORGE_CLI).empty()) return {-1, "ATOMFORGE_CLI is empty"};
+    int fds[2];
+    if (::pipe(fds) != 0) return {-1, "pipe failed"};
+    const pid_t pid = ::fork();
+    if (pid < 0) { ::close(fds[0]); ::close(fds[1]); return {-1, "fork failed"}; }
+    if (pid == 0) {
+        if (::dup2(fds[1], STDOUT_FILENO) < 0 || ::dup2(fds[1], STDERR_FILENO) < 0) _exit(127);
+        ::close(fds[0]);
+        ::close(fds[1]);
+        std::vector<std::string> owned;
+        owned.emplace_back(ATOMFORGE_CLI);
+        owned.insert(owned.end(), args.begin(), args.end());
+        std::vector<char*> av;
+        av.reserve(owned.size() + 1);
+        for (auto& s : owned) av.push_back(&s[0]);
+        av.push_back(nullptr);
+        ::execv(owned[0].c_str(), av.data());
+        _exit(127);
+    }
+    ::close(fds[1]);
+    std::string out;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(until_warning ? 60 : 180);
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (until_warning && out.find("docs/EAM_LIMITATIONS.md") != std::string::npos) break;
+        pollfd pfd{};
+        pfd.fd = fds[0];
+        pfd.events = POLLIN;
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
+        if (left <= 0) break;
+        if (::poll(&pfd, 1, static_cast<int>(left > 1000 ? 1000 : left)) <= 0) continue;
+        char buf[4096];
+        const ssize_t n = ::read(fds[0], buf, sizeof buf);
+        if (n <= 0) break;
+        out.append(buf, static_cast<std::size_t>(n));
+    }
+    if (until_warning) ::kill(pid, SIGTERM);
+    ::close(fds[0]);
+    int st = 0;
+    ::waitpid(pid, &st, 0);
+    int code = -1;
+    if (WIFEXITED(st)) code = WEXITSTATUS(st);
+    else if (WIFSIGNALED(st)) code = 128 + WTERMSIG(st);
+    if (until_warning && out.find("docs/EAM_LIMITATIONS.md") != std::string::npos) code = 0;
+    return {code, out};
+}
+
+static void test_eam_warn() {
+    std::puts("[eam_warn] Ni-Al Zhou04 EAM: warning, report flag, verdict is not evidence");
+    CHECK(eam_known_failure_system("Ni", "Al", "Zhou04-EAM"), "Ni-Al on Zhou04 should be the known failure");
+    CHECK(eam_known_failure_system("Al", "Ni", "Zhou04-EAM"), "Al-Ni order should be the known failure");
+    CHECK(!eam_known_failure_system("Cu", "Au", "Zhou04-EAM"), "Cu-Au is not this known failure");
+    CHECK(!eam_known_failure_system("Ni", "Al", "external:mace(model)"), "an external potential is the route out, not the failure");
+
+    SearchOptions o;
+    o.verbose = false;
+    o.ss_parents.clear();
+    o.mc_parents.clear();
+    o.prototypes = {"L1_2", "B2"};
+    o.md_steps = 20;
+    o.screen_window = 1.0;
+    const SearchResult R = binary_search("Ni", "Al", o);
+    CHECK(R.eam_known_failure, "Ni-Al search did not set eam_known_failure");
+    CHECK(std::abs(R.muA + 4.45) < 0.01 && std::abs(R.muB + 3.58) < 0.01, "elemental references moved");
+    int screened = 0;
+    for (const auto& c : R.candidates) {
+        if (!c.screened) continue;
+        ++screened;
+        CHECK(c.verdict.find("(EAM known failure; not evidence)") != std::string::npos,
+              "verdict '%s' is missing the known-failure suffix", c.verdict.c_str());
+    }
+    CHECK(screened >= 1, "no Ni-Al candidate was screened, so the suffix was not exercised");
+
+    const auto dir = std::filesystem::temp_directory_path() / "atomforge-eam-warn";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    write_report_json((dir / "library.json").string(), R);
+    {
+        std::ifstream f(dir / "library.json");
+        std::stringstream ss; ss << f.rdbuf();
+        const mini_json::Value J = mini_json::parse(ss.str());
+        CHECK(J.has("eam_known_failure") && J.at("eam_known_failure").type == mini_json::Value::Bool && J.at("eam_known_failure").b,
+              "report.json should carry eam_known_failure true");
+    }
+    const SearchResult cu = binary_search("Cu", "Au", o);
+    CHECK(!cu.eam_known_failure, "Cu-Au search set eam_known_failure");
+    for (const auto& c : cu.candidates)
+        if (c.screened) CHECK(c.verdict.find("EAM known failure") == std::string::npos, "Cu-Au verdict was tagged: %s", c.verdict.c_str());
+    write_report_json((dir / "cuau.json").string(), cu);
+    {
+        std::ifstream f(dir / "cuau.json");
+        std::stringstream ss; ss << f.rdbuf();
+        const mini_json::Value J = mini_json::parse(ss.str());
+        CHECK(!J.has("eam_known_failure"), "Cu-Au report.json must not gain eam_known_failure");
+    }
+
+    const auto quick = run_cli({"search", "Ni", "Al", "--quick", "--out", (dir / "quick").string()}, true);
+    CHECK(quick.status == 0 && quick.out.find("known failure") != std::string::npos,
+          "search Ni Al --quick did not warn:\n%s", quick.out.c_str());
+    const std::string nial_out = (dir / "nial").string();
+    const auto finished = run_cli({"search", "Ni", "Al", "--no-ss", "--no-mc", "--prototypes", "L1_2,B2", "--md-steps", "20", "--out", nial_out}, false);
+    CHECK(finished.status == 0, "short Ni-Al search exited %d\n%s", finished.status, finished.out.c_str());
+    CHECK(finished.out.find("docs/EAM_LIMITATIONS.md") != std::string::npos, "short Ni-Al search did not warn");
+    {
+        std::ifstream f(nial_out + "/report.json");
+        std::stringstream ss; ss << f.rdbuf();
+        const mini_json::Value J = mini_json::parse(ss.str());
+        CHECK(J.at("potential").s == "Zhou04-EAM" && J.has("eam_known_failure") && J.at("eam_known_failure").b,
+              "CLI report.json missing the flag");
+        bool tagged = false;
+        for (const auto& c : J.at("candidates").a)
+            if (c.has("screen") && c.at("screen").at("verdict").s.find("(EAM known failure; not evidence)") != std::string::npos)
+                tagged = true;
+        CHECK(tagged, "CLI report has no suffixed screen verdict");
+    }
+    const auto relax = run_cli({"relax", "B2", "Ni", "Al", "--no-elastic"}, false);
+    CHECK(relax.status == 0 && relax.out.find("docs/EAM_LIMITATIONS.md") != std::string::npos,
+          "relax B2 Ni Al did not warn (status %d)", relax.status);
+    const auto elemental = run_cli({"relax", "A1", "Ni", "--no-elastic"}, false);
+    CHECK(elemental.status == 0 && elemental.out.find("known failure") == std::string::npos,
+          "relax A1 Ni should not warn about the Ni-Al failure");
+    const auto cu_cli = run_cli({"search", "Cu", "Au", "--no-ss", "--no-mc", "--prototypes", "L1_2", "--md-steps", "20", "--out", (dir / "cu").string()}, false);
+    CHECK(cu_cli.status == 0 && cu_cli.out.find("known failure") == std::string::npos,
+          "Cu-Au search printed the Ni-Al warning");
+    std::filesystem::remove_all(dir);
+}
+
 int main(int argc, char** argv) {
     const char* g = argc > 1 ? argv[1] : "all";
     const bool all = !std::strcmp(g, "all");
     bool ran = false;
     if (all || !std::strcmp(g, "eam_nial")) { test_eam_nial(); ran = true; }
     if (all || !std::strcmp(g, "eam_scope")) { test_eam_scope(); ran = true; }
-    if (!ran) { std::fprintf(stderr, "usage: test_eam_limits [eam_nial|eam_scope|all]\n"); return 2; }
+    if (all || !std::strcmp(g, "eam_warn")) { test_eam_warn(); ran = true; }
+    if (!ran) { std::fprintf(stderr, "usage: test_eam_limits [eam_nial|eam_scope|eam_warn|all]\n"); return 2; }
     std::printf("\n%d checks passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }
