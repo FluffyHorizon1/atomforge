@@ -76,3 +76,19 @@ The wall times are those of single SCFs (energies only) on 4 threads. Two of the
 the lowest priority and about five minutes of the bridge's C++ tests, some at priority 10 (18:19 to 18:34 UTC), so that
 SCF's wall time is somewhat high. File edits and agents reading files, searching the web and doing arithmetic ran
 alongside many of them.
+
+## `CuAg_run.txt`, `CuAu_run.txt` and `NiAl_run.txt`
+
+Unedited search logs. None of the three states a date, a command line, a commit or a host; those were not reconstructed.
+The files were introduced in commit e7d7ae4. `tests/check_results_provenance.py` allow-lists them for the in-file header
+check for that reason. `NiAl_run.txt` is the Zhou04 EAM search whose numbers `docs/EAM_LIMITATIONS.md` quotes.
+
+## `NiAl_mace_mp0_relax.txt` and `NiAl_mace_mpa0_relax.txt`
+
+Each file's own header states the date, the commit and the host, and the `$` lines are the commands. Introduced in
+commit 6a58656. The commands are not copied here, so this note cannot drift from the unedited record.
+
+## `pyscf_bridge_fd_log.txt`
+
+The first line is the command (`python3 quantum/check_pyscf_fd.py`, PySCF 2.15.1, 2 cores). The file does not state a
+date or a commit. Introduced in commit 3568660. Allow-listed for the header check because those two fields are absent.

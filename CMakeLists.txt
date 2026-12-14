@@ -189,6 +189,16 @@ if(ATOMFORGE_BUILD_TESTS)
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
+# #51: every results/*.txt and results/*.json carries date, command, commit and host,
+# and is named in results/PROVENANCE.md, unless tests/check_results_provenance.py allow-lists it.
+# No SKIP_RETURN_CODE: a missing python3 fails the test. The plain ctest jobs pick this up;
+# the label-filtered pyscf and mace jobs run it explicitly.
+if(ATOMFORGE_BUILD_TESTS)
+  add_test(NAME results_provenance COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_results_provenance.py)
+  set_tests_properties(results_provenance PROPERTIES LABELS "unit;qa" TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+endif()
+
 # #52: the skip allow-list itself. Runs in every job that executes plain ctest.
 # A missing python3 fails the test (no SKIP_RETURN_CODE), which is the point.
 if(ATOMFORGE_BUILD_TESTS)
