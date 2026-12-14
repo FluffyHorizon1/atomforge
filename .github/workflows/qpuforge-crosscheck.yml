@@ -10,9 +10,9 @@
 # read-only token for it as the secret QPUFORGE_READ_TOKEN (contents: read on FluffyHorizon1/qpuforge); without it
 # the default GITHUB_TOKEN is used, which can only read public repositories.
 #
-# Temporary pin: qpuforge is frozen while unexplained pushes on 30 Nov 2026 14:06-14:08 GMT are investigated.
-# The fallback is the known-good pre-freeze commit 9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037 (9b3b54d). Return this
-# to a moving ref once qpuforge is cleared. The QPUFORGE_REF variable still overrides the pin.
+# Fallback pin (PR #24, squash 6362e98): build qpuforge at the known-good reader commit
+# 9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037 (9b3b54d). workflow_dispatch `qpuforge_ref` and the
+# repository variable QPUFORGE_REF still override it. Moving the pin is a separate decision.
 name: qpuforge reader cross-check
 
 on:
@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      # Fallback pin (see header). QPUFORGE_REF overrides it; return the SHA to a moving ref once qpuforge is cleared.
+      # Fallback pin from PR #24 (known-good reader 9b3b54d). QPUFORGE_REF and workflow_dispatch override it.
       QPUFORGE_REF: ${{ inputs.qpuforge_ref || vars.QPUFORGE_REF || '9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
