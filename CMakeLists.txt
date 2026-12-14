@@ -184,3 +184,11 @@ if(ATOMFORGE_BUILD_TESTS)
   set_tests_properties(nial_results_scf PROPERTIES LABELS "pyscf" TIMEOUT 300 SKIP_RETURN_CODE 77
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
+
+# #52: the skip allow-list itself. Runs in every job that executes plain ctest.
+# A missing python3 fails the test (no SKIP_RETURN_CODE), which is the point.
+if(ATOMFORGE_BUILD_TESTS)
+  add_test(NAME ctest_skip_policy COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_ctest_skips.py --self-test)
+  set_tests_properties(ctest_skip_policy PROPERTIES LABELS "unit;ci" TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+endif()
