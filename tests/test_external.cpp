@@ -904,7 +904,18 @@ static void test_external_mace() {
     std::printf("  B2 NiAl formation energy %.4f eV/atom (calorimetry -0.685, Rzyman et al.; Zhou04 EAM +0.07)\n", ef);
     CHECK(std::abs(ni.second - 3.52) < 0.05 && std::abs(al.second - 4.05) < 0.06 && std::abs(b2.second - 2.89) < 0.04,
           "lattice constants %.4f %.4f %.4f A", ni.second, al.second, b2.second);
-    CHECK(ef < -0.5 && ef > -0.85, "B2 NiAl formation energy %.4f eV/atom", ef);
+    // Measured B2 Ef for the pinned model (sha256 75428afe…, mace-torch 0.3.17).
+    // All three print -0.6593 eV/atom. The total energies agree to 1e-5 eV/atom:
+    //   results/NiAl_mace_run.txt: -659.3 meV/atom (prototype search; torch 2.15.0+cu132 on CPU)
+    //   results/NiAl_mace_mpa0_relax.txt: Ni -5.78666, Al -3.74000, B2 -5.42262,
+    //     Ef = -5.42262 - 0.5*(-5.78666 - 3.74000) = -0.6593 (same host and torch)
+    //   this test on 2026-12-14, Ubuntu, torch 2.15.0+cpu (the wheel CI installs), same model:
+    //     Ni -5.78666, Al -3.74000, B2 -5.42262, Ef -0.6593
+    // Cross-platform difference at the printed 0.0001 eV/atom: none, so 0.02 eV/atom is not
+    // what the measurements support. The bound is 0.001 eV/atom, ten times that printed place.
+    // Calorimetry is -0.685 eV/atom (K. Rzyman, Z. Moser and J.-C. Gachon; README).
+    // L1_2 Ni3Al in the relax record is -0.4262 and is not recomputed here.
+    CHECK(std::abs(ef - (-0.6593)) < 0.001, "B2 NiAl formation energy %.4f eV/atom, expected -0.6593 within 0.001", ef);
 }
 
 int main(int argc, char** argv) {
