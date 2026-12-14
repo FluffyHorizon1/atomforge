@@ -53,8 +53,10 @@ inline void write_report_json(const std::string& path, const SearchResult& R) {
     std::ofstream f(path);
     if (!f) throw std::runtime_error("cannot write " + path);
     f << std::setprecision(6) << "{\n  \"system\": [\"" << R.A << "\", \"" << R.B << "\"],\n"
-      << "  \"potential\": \"" << R.potential << "\",\n"
-      << "  \"reference\": {\"" << R.A << "\": {\"phase\": \"" << json_escape(R.refA) << "\", \"mu\": " << R.muA << "}, \""
+      << "  \"potential\": \"" << R.potential << "\",\n";
+    if (R.eam_known_failure)
+        f << "  \"eam_known_failure\": true,\n";
+    f << "  \"reference\": {\"" << R.A << "\": {\"phase\": \"" << json_escape(R.refA) << "\", \"mu\": " << R.muA << "}, \""
       << R.B << "\": {\"phase\": \"" << json_escape(R.refB) << "\", \"mu\": " << R.muB << "}},\n  \"hull\": [";
     for (std::size_t k = 0; k < R.hull.size(); ++k) f << (k ? ", " : "") << "{\"x\": " << R.hull[k].x << ", \"ef\": " << R.hull[k].ef << ", \"id\": " << R.hull[k].id << "}";
     f << "],\n  \"candidates\": [\n";

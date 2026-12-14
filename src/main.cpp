@@ -70,6 +70,18 @@ static std::unique_ptr<Potential> make_potential(const std::string& spec, const 
     throw UsageError("unknown --potential '" + spec + "' (expected eam, lj[:eps,sigma,rc] or external:<command>)");
 }
 
+// Ni-Al on the built-in EAM is a known failure (docs/EAM_LIMITATIONS.md, issue #28).
+// Printed before the run so a long search is not the first place the warning appears.
+// stdout lines the tests pin are left as they are; this goes to stderr.
+static void warn_eam_known_failure(const std::string& spec, const std::string& A, const std::string& B) {
+    if (spec != "eam") return;
+    if (!((A == "Ni" && B == "Al") || (A == "Al" && B == "Ni"))) return;
+    std::fprintf(stderr,
+        "warning: Ni-Al with the built-in Zhou04 EAM is a known failure "
+        "(B2 NiAl is unbound; a STABLE line is not evidence a compound exists). "
+        "See docs/EAM_LIMITATIONS.md. Use --potential external:... for the DFT or MACE path.\n");
+}
+
 static int cmd_relax(int argc, char** argv) {
     std::vector<std::string> pos;
     std::string spec = "eam";
@@ -129,6 +141,7 @@ static int cmd_relax(int argc, char** argv) {
     if (pos.size() > 3) { std::fprintf(stderr, "error: unexpected argument %s\n", pos[3].c_str()); usage(); return 1; }
     if (pos.size() < 2) { usage(); return 1; }
     const std::string proto = pos[0], A = pos[1], B = pos.size() > 2 ? pos[2] : pos[1];
+    warn_eam_known_failure(spec, A, B);
     const std::vector<std::string> els = A == B ? std::vector<std::string>{A} : std::vector<std::string>{A, B};
     const int ib = A == B ? 0 : 1;
     const auto protos = prototypes();
@@ -266,6 +279,7 @@ static int cmd_search(int argc, char** argv) {
             return 1;
         }
     }
+    warn_eam_known_failure(spec, A, B);
     const auto t0 = std::chrono::steady_clock::now();
     const auto pot = make_potential(spec, {A, B}, xo);
     auto R = binary_search(A, B, *pot, opt);
