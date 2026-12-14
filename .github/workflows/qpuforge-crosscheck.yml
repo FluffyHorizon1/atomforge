@@ -1,9 +1,9 @@
 # Cross-repo check of the forge.materials.v0 sidecar (decision D3, qpuforge docs/design/q16-materials-ingestion.md):
 # build qpuforge's reader at a pinned ref and let it read the sidecar this atomforge commit writes.
 #
-# Non-blocking: the job has continue-on-error, so a qpuforge ref that does not build (or a private qpuforge without
-# a token) shows as a failed step in this workflow but never fails atomforge's own CI (.github/workflows/ci.yml),
-# which stays the merge gate. Make it required only by an explicit branch-protection change.
+# A failed cross-check fails this workflow: the job does not set continue-on-error. ci.yml is a
+# separate workflow and is unchanged. Whether this workflow is a required check is a branch-protection
+# setting and is not changed here.
 #
 # qpuforge ref: the workflow_dispatch input `qpuforge_ref`, else the repository variable QPUFORGE_REF, else the
 # pinned fallback below. Pin a branch or a full commit SHA there to reproduce a run. If qpuforge is private, add a
@@ -33,7 +33,6 @@ jobs:
     name: qpuforge reader reads atomforge's sidecar
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    continue-on-error: true
     env:
       # Fallback pin (see header). QPUFORGE_REF overrides it; return the SHA to a moving ref once qpuforge is cleared.
       QPUFORGE_REF: ${{ inputs.qpuforge_ref || vars.QPUFORGE_REF || '9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037' }}
