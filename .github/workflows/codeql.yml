@@ -14,11 +14,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: codeql-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 60
     permissions:
       contents: read
       # Upload SARIF. This is the only job that needs more than contents: read.
@@ -64,7 +68,7 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_CXX_COMPILER=g++ \
-            -DATOMFORGE_NATIVE=OFF
+            -DATOMFORGE_NATIVE=OFF -DATOMFORGE_BUILD_TESTS=ON
           cmake --build build --parallel
 
       - name: Perform CodeQL Analysis
