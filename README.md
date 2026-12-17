@@ -38,9 +38,11 @@ Writes the interchange sidecar defined in qpuforge
 `main`; first proposed on branch `docs/materials-data-contract`, commit `f64238f`); the writer is
 `include/atomforge/materials.hpp`.
 
-- **Real (computed by the EAM model):** `produced_by`, `system`, `structures_ref`, and an additive optional block
-  `atomforge_computed` with elemental references and hull phases (energies, formation energies, cell edges and angles, Born
-  elastic constants). These are classical-EAM numbers, not DFT.
+- **Real (computed by the search's potential, the EAM unless `--potential` chose another):** `produced_by`, `system`,
+  `structures_ref`, and an additive optional block `atomforge_computed` with elemental references and hull phases
+  (energies, formation energies, cell edges and angles, Born elastic constants). `atomforge_computed.fidelity` says what
+  made them: `classical-eam` for the EAM (not DFT), `classical-lj` for `--potential lj`, or `external` for a worker, whose
+  fidelity is that of its backend and settings.
 - **Placeholders (not computed, `value: null`, `status: "placeholder"`):** `Q_dielectric`, `loss_tangent`,
   `junction_gap_ueV`. They are listed in the top-level `placeholders` array. Do not copy them into a chip JSON.
 
@@ -134,6 +136,7 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
 | `results_provenance` [unit, qa] | every top-level `results/*.txt` and `results/*.json` has a date, a command, a commit and a host, and is named in `results/PROVENANCE.md`. Historical files that do not are an explicit allow-list in `tests/check_results_provenance.py` |
 | `structure_misc` [unit] | composition, fraction and supercell bookkeeping; errors for unknown elements, prototypes and parent lattices |
 | `io` [unit] | writers throw `cannot write` on unwritable paths; POSCAR, extended XYZ and `report.json` writers checked against the in-memory structure, `report.json` parsed as strict JSON (every string escaped, the element and potential names included; empty and real search results) |
+| `materials_method` [materials, unit] | the sidecar's `atomforge_computed.fidelity`, caveat and placeholder reasons follow the potential: the EAM text exactly as before, and `classical-lj`, `external` or `unknown` with no mention of EAM otherwise |
 | `cli` [unit, cli, slow] | the `atomforge` executable: unknown, missing, non-numeric and out-of-range `search` arguments fail fast; usage and error exit codes, `elements`, `relax` (stable and Born-unstable cases), and a reduced `search` whose `report.json` and structure files are cross-checked. Runs as `test_atomforge cli <path-to-atomforge>`; the executable checks are skipped without the path |
 
 It does not cover the Monte Carlo ordering search beyond the reduced hull and CLI runs, or MD thermodynamics beyond the

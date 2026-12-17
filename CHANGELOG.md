@@ -13,6 +13,11 @@
   superseded runs except on `main` (#62).
 
 ### Fixed
+- Materials sidecar: a search through another potential (`--potential lj` or `external:...`) was still described as
+  EAM. `atomforge_computed.fidelity` was `classical-eam`, the caveat began "Classical EAM results, not DFT", and the
+  placeholders' `reason` named an analytic EAM potential. All three now follow the potential: `classical-lj`,
+  `external` (the fidelity is that of the worker's backend and settings, which atomforge does not check) or `unknown`
+  for any other `Potential`. An EAM sidecar is unchanged byte for byte. New CTest group `materials_method`.
 - `report.json`: every string is escaped. The element and potential names, `source` and `parent` were written raw, and
   `json_escape` passed control characters through, so a worker that named itself with a quote, a backslash or a control
   character in its handshake gave a report that was not valid JSON. Control characters become `\n`, `\t` or `\u00XX`.
