@@ -9,6 +9,11 @@
   superseded runs except on `main` (#62).
 
 ### Fixed
+- Tests: the CLI helper in `tests/test_eam_limits.cpp` now kills the CLI at its deadline (60 s until the known-failure
+  line, else 180 s). The child runs in its own process group; at the deadline the group is SIGKILLed and the child is
+  reaped, so a hung CLI cannot outlive the test, and the check fails with a timeout message. A child that closes stdout
+  and keeps running no longer blocks the helper. The new `cli_deadline` test (about 4 s) uses a deliberately hung child
+  with a grandchild and a 1 s deadline, and checks that both are gone and nothing is left unreaped (#61).
 - Ni–Al with the built-in Zhou04 EAM: `search` and `relax` warn and name `docs/EAM_LIMITATIONS.md`,
   `report.json` gains `"eam_known_failure": true`, and screen verdicts are suffixed
   `(EAM known failure; not evidence)`. Formation energies are unchanged (#28).
