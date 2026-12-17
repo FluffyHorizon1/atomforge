@@ -71,7 +71,7 @@ CUT = 400.0     # Hartree; the cutoff sets (SZV at 2^3, DZVP and TZV2P at 6^3, N
 BASE = (DZVP, 4, 0.005, CUT)
 SETS = {
     "1-cutoff": [(SZV, 2, 0.005, c) for c in (200.0, 400.0, 800.0, None)],
-    "1-cutoff-dzvp": [(b, 6, 0.005, c) for b in (DZVP, TZV2P) for c in (400.0, 800.0)],
+    "1-cutoff-basis": [(b, 6, 0.005, c) for b in (DZVP, TZV2P) for c in (400.0, 800.0)],
     "2-smearing": [(SZV, 4, s, CUT) for s in (0.01, 0.005, 0.0025)],
     "3-kpoints-szv": [(SZV, k, 0.005, CUT) for k in (2, 4, 6, 8, 10)],
     "4-kpoints-dzvp": [(DZVP, k, 0.005, CUT) for k in (2, 4, 6, 8, 10, 12)],
@@ -80,16 +80,17 @@ SETS = {
     "7-smearing-dzvp": [(DZVP, 8, s, CUT) for s in (0.005, 0.0025)],
 }
 # L1_2 Ni3Al (spin-polarised), same references: k-mesh, smearing and basis, as for B2 NiAl. Ni3Al is a weak
-# ferromagnet in PBE; a smearing of 0.005 Ha quenches its moment and 0.0025 Ha does not, so the second set converges
-# the magnetic state: the denser meshes at 0.0025 Ha, a smaller smearing at 8x8x8, the basis correction and the last
-# basis step in the magnetic state (TZVP and TZV2P at 8x8x8 and 0.0025 Ha, against DZVP there), and the cutoff step
-# 400 -> 800 Ha at 6x6x6 and 0.0025 Ha.
+# ferromagnet in PBE; a smearing of 0.005 Ha quenches its moment and 0.0025 Ha does not, so the later sets converge
+# the magnetic state at 0.0025 Ha: a denser mesh, a smaller smearing at 8x8x8 and the basis correction
+# (9-ni3al-magnetic); the basis steps DZVP -> TZVP -> TZV2P at 8x8x8 (-basis); the cutoff step 400 -> 800 Ha at
+# 6x6x6 (-cutoff); the k-mesh series up to 12x12x12 (-k). Rows shared between sets are computed once.
 SETS_NI3AL = {
     "9-ni3al": [(DZVP, k, 0.005, CUT) for k in (6, 8, 10)] + [(DZVP, 8, 0.0025, CUT)]
                + [(b, 6, 0.005, CUT) for b in (TZVP, TZV2P)],
-    "9-ni3al-magnetic": [(DZVP, 10, 0.0025, CUT), (DZVP, 8, 0.00125, CUT), (TZV2P, 8, 0.0025, CUT),
-                         (DZVP, 12, 0.0025, CUT), (TZVP, 8, 0.0025, CUT), (DZVP, 6, 0.0025, CUT),
-                         (DZVP, 6, 0.0025, 800.0)],
+    "9-ni3al-magnetic": [(DZVP, 10, 0.0025, CUT), (DZVP, 8, 0.00125, CUT), (TZV2P, 8, 0.0025, CUT)],
+    "9-ni3al-magnetic-basis": [(b, 8, 0.0025, CUT) for b in (DZVP, TZVP, TZV2P)],
+    "9-ni3al-magnetic-cutoff": [(DZVP, 6, 0.0025, c) for c in (400.0, 800.0)],
+    "9-ni3al-magnetic-k": [(DZVP, k, 0.0025, CUT) for k in (6, 8, 10, 12)],
 }
 # energy-volume scans for the relaxed lattice constants: lattice constant = experiment * scale. B2 NiAl at the smearing
 # of its best estimate; L1_2 Ni3Al at 0.0025 Ha, where it is ferromagnetic, with its references at the same settings.
@@ -248,8 +249,12 @@ def eos(name, settings, cache, path, threads, compute, compounds=("NiAl",)):
     fit = {}
     for system in ("Ni", "Al") + tuple(compounds):
         pts = [need(system, basis, k, sigma, cut, POLARISED[system], cache, path, threads, compute, x) for x in SCALES]
-        if any(p is None or "error" in p for p in pts):
+        if any(p is None for p in pts):
             print("%-6s (not computed)" % system)
+            continue
+        bad = ["x%g: %s" % (x, p["error"]) for x, p in zip(SCALES, pts) if "error" in p]
+        if bad:
+            print("%-6s failed: %s" % (system, "; ".join(bad)))
             continue
         cell0 = structures()[system]
         nat = len(cell0[2])
