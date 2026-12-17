@@ -919,6 +919,9 @@ static void test_external_mace() {
 }
 
 int main(int argc, char** argv) {
+    // THROWAWAY (#63): never merge. Forces an external_* group outside the #52 allow-list to skip with exit 77,
+    // so CI shows tests/check_ctest_skips.py failing once.
+    if (argc > 1 && !std::strcmp(argv[1], "external_json")) return 77;
     struct Group { const char* name; void (*fn)(); };
     const Group groups[] = {{"lj", test_lj}, {"external", test_external}, {"external_relax", test_external_relax}, {"external_errors", test_external_errors}, {"external_json", test_external_json},
                             {"external_locale", test_external_locale}, {"external_cli_args", test_external_cli_args}, {"external_cli", test_external_cli}, {"external_search", test_external_search},
