@@ -18,6 +18,13 @@
   reaped, so a hung CLI cannot outlive the test, and the check fails with a timeout message. A child that closes stdout
   and keeps running no longer blocks the helper. The new `cli_deadline` test (about 4 s) uses a deliberately hung child
   with a grandchild and a 1 s deadline, and checks that both are gone and nothing is left unreaped (#61).
+- Tests: hardening of that helper after review of #65. `argv` is built before `fork()`, so the child calls only
+  async-signal-safe functions before `exec`; `setpgid` failures are checked (the child exits rather than run outside
+  its group, and the parent kills and reaps the child on an unexpected error); the leader itself is SIGKILLed before
+  the blocking reap. The process-group sweep now runs on every path before the leader is reaped (`waitid` with
+  `WNOWAIT`), so the group ID cannot have been reused, and the old post-reap `killpg` is gone. `cli_deadline` gains a
+  case for a child that exits normally and leaves a grandchild behind. Descendants that call `setsid()` leave the
+  group and are out of the helper's reach; this is now documented (#65).
 - Ni–Al with the built-in Zhou04 EAM: `search` and `relax` warn and name `docs/EAM_LIMITATIONS.md`,
   `report.json` gains `"eam_known_failure": true`, and screen verdicts are suffixed
   `(EAM known failure; not evidence)`. Formation energies are unchanged (#28).

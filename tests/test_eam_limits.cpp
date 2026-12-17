@@ -180,32 +180,64 @@ static bool process_alive(pid_t p) {
     return true;
 }
 
+// True once the child pid has terminated. WNOWAIT leaves it an unreaped zombie, so its PID, which is also the
+// process-group ID, cannot be reused yet and a killpg(pid) still reaches only the child's own group.
+// block = false polls (WNOHANG). ECHILD (nothing left to wait for) counts as exited.
+static bool leader_exited(pid_t pid, bool block) {
+    for (;;) {
+        siginfo_t si{};
+        if (::waitid(P_PID, static_cast<id_t>(pid), &si, WEXITED | WNOWAIT | (block ? 0 : WNOHANG)) == 0) return si.si_pid == pid;
+        if (errno != EINTR) return true;
+    }
+}
+
 // Runs exe with args (argv, not a shell command) in its own process group and collects stdout+stderr.
 // Ends when the child exits; when stop_marker (if not empty) shows up in the output, after which the child is
 // stopped with SIGTERM and, if it ignores that, SIGKILL; or at timeout_ms, when the whole process group is
-// SIGKILLed and timed_out is set. In every case the leader is reaped and no member of the group is left running.
+// SIGKILLed and timed_out is set. In every case the group is SIGKILLed while the leader is still unreaped (alive
+// or a zombie), then the leader is reaped, so no member of the group is left running.
+// Limit: a descendant that calls setsid() (or setpgid() into another group) leaves the process group, and
+// killpg cannot reach it. The CLI does not do that; a daemonising child would need a cgroup or PID namespace.
 static CliRun run_child(const std::string& exe, const std::vector<std::string>& args, int timeout_ms, const std::string& stop_marker) {
     if (exe.empty()) return {-1, "ATOMFORGE_CLI is empty", false, 0};
+    // argv is built before fork(): between fork() and exec() the child only calls async-signal-safe functions
+    // (dup2, close, setpgid, write, execv, _exit), with no allocation.
+    std::vector<std::string> owned;
+    owned.reserve(args.size() + 1);
+    owned.emplace_back(exe);
+    owned.insert(owned.end(), args.begin(), args.end());
+    std::vector<char*> av;
+    av.reserve(owned.size() + 1);
+    for (auto& s : owned) av.push_back(&s[0]);
+    av.push_back(nullptr);
     int fds[2];
     if (::pipe(fds) != 0) return {-1, "pipe failed", false, 0};
     const pid_t pid = ::fork();
     if (pid < 0) { ::close(fds[0]); ::close(fds[1]); return {-1, "fork failed", false, 0}; }
     if (pid == 0) {
-        ::setpgid(0, 0);                            // own group, so one killpg reaches the CLI and anything it spawned
         if (::dup2(fds[1], STDOUT_FILENO) < 0 || ::dup2(fds[1], STDERR_FILENO) < 0) _exit(127);
         ::close(fds[0]);
         ::close(fds[1]);
-        std::vector<std::string> owned;
-        owned.emplace_back(exe);
-        owned.insert(owned.end(), args.begin(), args.end());
-        std::vector<char*> av;
-        av.reserve(owned.size() + 1);
-        for (auto& s : owned) av.push_back(&s[0]);
-        av.push_back(nullptr);
-        ::execv(owned[0].c_str(), av.data());
+        if (::setpgid(0, 0) != 0) {                 // own group, so one killpg reaches the CLI and anything it spawned
+            static const char msg[] = "[test helper] setpgid failed in the child; not starting it\n";
+            const ssize_t w = ::write(STDOUT_FILENO, msg, sizeof msg - 1);
+            (void)w;
+            _exit(127);                             // never exec outside its own group
+        }
+        ::execv(av[0], av.data());
         _exit(127);
     }
-    ::setpgid(pid, pid);                            // also from the parent, so the group exists before the first killpg
+    // Also from the parent, so the group exists before the first killpg. EACCES means the child has already
+    // exec'd, which it only does after its own setpgid succeeded; ESRCH means it has already exited. Anything
+    // else is unexpected: kill the child itself (not the group, which may not exist), reap it and fail.
+    if (::setpgid(pid, pid) != 0 && errno != EACCES && errno != ESRCH) {
+        const std::string err = std::strerror(errno);
+        ::kill(pid, SIGKILL);
+        while (::waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {}
+        ::close(fds[0]);
+        ::close(fds[1]);
+        return {-1, "setpgid failed in the parent: " + err, false, static_cast<long>(pid)};
+    }
     ::close(fds[1]);
     std::string out;
     bool eof = false, exited = false, stopped = false, timed_out = false;
@@ -230,7 +262,7 @@ static CliRun run_child(const std::string& exe, const std::vector<std::string>& 
     };
     for (;;) {
         if (!stop_marker.empty() && out.find(stop_marker) != std::string::npos) { stopped = true; break; }
-        if (::waitpid(pid, &st, WNOHANG) == pid) { exited = true; break; }
+        if (leader_exited(pid, false)) { exited = true; break; }
         if (std::chrono::steady_clock::now() >= deadline) { timed_out = true; break; }
         if (eof) ::usleep(5000);
         else drain(20);
@@ -245,16 +277,20 @@ static CliRun run_child(const std::string& exe, const std::vector<std::string>& 
             ::kill(pid, SIGTERM);
             const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(kTermGraceMs);
             while (std::chrono::steady_clock::now() < until && !exited) {
-                if (::waitpid(pid, &st, WNOHANG) == pid) exited = true;
+                if (leader_exited(pid, false)) exited = true;
                 else ::usleep(5000);
             }
         }
-        ::killpg(pid, SIGKILL);
-        if (!exited) {
-            while (::waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
-        }
     }
-    ::killpg(pid, SIGKILL);                          // sweep grandchildren the CLI left behind after a normal exit as well
+    // Sweep the group on every path, including a normal exit, to kill grandchildren the CLI left behind. The
+    // leader has not been reaped yet (leader_exited uses WNOWAIT), so pid is still its PID and the group's ID and
+    // cannot have been reused by an unrelated process group. A killpg after the reap would have that window.
+    ::killpg(pid, SIGKILL);
+    if (!exited) {
+        ::kill(pid, SIGKILL);                        // the leader itself too, in case it never made it into its group
+        leader_exited(pid, true);
+    }
+    while (::waitpid(pid, &st, 0) < 0 && errno == EINTR) {}   // the one reap of the leader
     ::close(fds[0]);
     int code = -1;
     if (WIFEXITED(st)) code = WEXITSTATUS(st);
@@ -289,6 +325,15 @@ static std::string g_self;
     std::fflush(stdout);
     if (close_stdout) { ::close(STDOUT_FILENO); ::close(STDERR_FILENO); }
     for (;;) ::pause();
+}
+
+// A child that leaves a grandchild running (holding the output pipe) and exits normally.
+[[noreturn]] static void child_exit_orphan() {
+    const pid_t g = ::fork();
+    if (g == 0) { for (;;) ::pause(); }
+    std::printf("grandchild %ld\n", static_cast<long>(g));
+    std::fflush(stdout);
+    std::_Exit(0);
 }
 
 static bool gone_within(pid_t p, int ms) {
@@ -334,6 +379,16 @@ static void test_cli_deadline() {
     {   // a child that finishes normally: exit code and output are reported, no timeout
         const CliRun r = run_child(g_self, {"__exit3"}, 30000, "");
         CHECK(!r.timed_out && r.status == 3 && r.out == "hello\n", "normal child: status %d timed_out %d out '%s'", r.status, r.timed_out ? 1 : 0, r.out.c_str());
+    }
+    {   // a child that exits normally but leaves a grandchild running: the sweep before the reap kills the grandchild
+        const auto t0 = clock::now();
+        const CliRun r = run_child(g_self, {"__exit_orphan"}, 30000, "");
+        const double s = std::chrono::duration<double>(clock::now() - t0).count();
+        CHECK(!r.timed_out && r.status == 0 && s < 10.0, "orphaning child: status %d timed_out %d (%.2f s)", r.status, r.timed_out ? 1 : 0, s);
+        const long g = parse_grandchild(r.out);
+        CHECK(g > 0, "the orphaning child did not report its grandchild pid:\n%s", r.out.c_str());
+        if (g > 0) CHECK(gone_within(static_cast<pid_t>(g), 5000), "grandchild %ld survived its parent's normal exit (no sweep)", g);
+        CHECK(::waitpid(-1, &st, WNOHANG) < 0 && errno == ECHILD, "an unreaped (zombie) child is left behind");
     }
     {   // stopped early on a marker; the child ignores SIGTERM, so it takes the SIGKILL escalation
         const auto t0 = clock::now();
@@ -433,6 +488,7 @@ int main(int argc, char** argv) {
     // Hidden child modes of cli_deadline: this binary re-executes itself as a hung or short-lived child.
     if (!std::strcmp(g, "__hang")) child_hang(false);
     if (!std::strcmp(g, "__hang_closed")) child_hang(true);
+    if (!std::strcmp(g, "__exit_orphan")) child_exit_orphan();
     if (!std::strcmp(g, "__exit3")) { std::puts("hello"); return 3; }
     g_self = std::filesystem::absolute(argv[0]).string();
     const bool all = !std::strcmp(g, "all");
