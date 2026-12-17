@@ -689,6 +689,8 @@ static void test_io_roundtrip() {
 
     // --- json_escape
     CHECK(json_escape("plain") == "plain" && json_escape("a\"b") == "a\\\"b" && json_escape("c\\d") == "c\\\\d" && json_escape("") == "", "json_escape basic cases");
+    CHECK(json_escape("a\nb\tc") == "a\\nb\\tc" && json_escape(std::string("x\x01y\x1f", 4)) == "x\\u0001y\\u001f" &&
+          json_escape("\xc3\x85 \x7f") == "\xc3\x85 \x7f", "json_escape: control characters as \\n, \\t or \\u00XX; UTF-8 and DEL unchanged");
 
     // --- report.json from a synthetic result with awkward labels
     SearchResult R;
@@ -718,6 +720,22 @@ static void test_io_roundtrip() {
             CHECK(sc && sc->get("verdict")->str == "STABLE (on \"hull\")" && sc->get("bulk_GPa")->num == 140 && sc->get("C44")->num == 70 && sc->get("md_T")->num == 600, "screen block");
             CHECK(b.get("screen") == nullptr, "unscreened candidates must not have a screen block");
         }
+    }
+    // every string is escaped, the element and potential names included (an external worker chooses its own name)
+    SearchResult W = R;
+    W.A = "C\"u"; W.B = "A\\u"; W.potential = "external:say \"hi\"\n\tbye"; W.candidates[0].parent = "f\"cc"; W.candidates[0].source = "pro\\to";
+    write_report_json((dir / "awkward.json").string(), W);
+    const bool wvalid = JsonParser::parse(slurp(dir / "awkward.json"), J);
+    CHECK(wvalid, "report.json with quotes, backslashes and control characters in the names is not valid JSON");
+    if (wvalid) {
+        const Json* sys = J.get("system");
+        const Json* ref = J.get("reference");
+        const Json* cand = J.get("candidates");
+        CHECK(sys && sys->arr.size() == 2 && sys->arr[0].str == W.A && sys->arr[1].str == W.B && J.get("potential") && J.get("potential")->str == W.potential,
+              "system / potential escaping round trip");
+        CHECK(ref && ref->get(W.A) && ref->get(W.B), "reference keys escaping round trip");
+        CHECK(cand && !cand->arr.empty() && cand->arr[0].get("parent")->str == "f\"cc" && cand->arr[0].get("source")->str == "pro\\to",
+              "candidate parent / source escaping round trip");
     }
     // empty result is still valid JSON
     SearchResult E; E.A = "Cu"; E.B = "Au";

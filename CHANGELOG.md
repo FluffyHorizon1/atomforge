@@ -13,6 +13,10 @@
   superseded runs except on `main` (#62).
 
 ### Fixed
+- `report.json`: every string is escaped. The element and potential names, `source` and `parent` were written raw, and
+  `json_escape` passed control characters through, so a worker that named itself with a quote, a backslash or a control
+  character in its handshake gave a report that was not valid JSON. Control characters become `\n`, `\t` or `\u00XX`.
+  A report whose strings need no escaping is unchanged byte for byte.
 - Tests: the CLI helper in `tests/test_eam_limits.cpp` now kills the CLI at its deadline (60 s until the known-failure
   line, else 180 s). The child runs in its own process group; at the deadline the group is SIGKILLed and the child is
   reaped, so a hung CLI cannot outlive the test, and the check fails with a timeout message. A child that closes stdout
