@@ -42,9 +42,11 @@ arithmetic ran alongside.
 
 ## `pyscf_odd_electron_check.txt`
 
-Command: `python quantum/check_pyscf_odd_electrons.py > results/pyscf_odd_electron_check.txt`, from 17:08 to 17:09 UTC,
-at commit 517d362 with `quantum/` unmodified (in the same second worktree). The record gives the versions but not the
-date, the command or the commit.
+The unedited output of `python quantum/check_pyscf_odd_electrons.py` (about 1.5 min with 2 threads), run on 2026-12-17 at
+commit 8c1eaa9 on `main` with `quantum/` unmodified, with pyscf 2.15.1 and numpy 2.5.5 in a throwaway virtualenv
+(Python 3.13.5). The script prints its own date, command, commit and host (`quantum/provenance.py`), so the record needs
+no note here beyond this one. It replaces the record made at 517d362 on 2026-11-28, which gave the versions but not the
+date, the command or the commit; the numbers are identical to that record's, digit for digit.
 
 ## `pyscf_probe_log.txt` (from before the Ni–Al work)
 
@@ -76,3 +78,19 @@ The wall times are those of single SCFs (energies only) on 4 threads. Two of the
 the lowest priority and about five minutes of the bridge's C++ tests, some at priority 10 (18:19 to 18:34 UTC), so that
 SCF's wall time is somewhat high. File edits and agents reading files, searching the web and doing arithmetic ran
 alongside many of them.
+
+## `CuAg_run.txt`, `CuAu_run.txt` and `NiAl_run.txt`
+
+Unedited search logs. None of the three states a date, a command line, a commit or a host; those were not reconstructed.
+The files were introduced in commit e7d7ae4. `tests/check_results_provenance.py` allow-lists them for the in-file header
+check for that reason. `NiAl_run.txt` is the Zhou04 EAM search whose numbers `docs/EAM_LIMITATIONS.md` quotes.
+
+## `NiAl_mace_mp0_relax.txt` and `NiAl_mace_mpa0_relax.txt`
+
+Each file's own header states the date, the commit and the host, and the `$` lines are the commands. Introduced in
+commit 6a58656. The commands are not copied here, so this note cannot drift from the unedited record.
+
+## `pyscf_bridge_fd_log.txt`
+
+The first line is the command (`python3 quantum/check_pyscf_fd.py`, PySCF 2.15.1, 2 cores). The file does not state a
+date or a commit. Introduced in commit 3568660. Allow-listed for the header check because those two fields are absent.

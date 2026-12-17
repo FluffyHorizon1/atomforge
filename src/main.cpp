@@ -70,6 +70,18 @@ static std::unique_ptr<Potential> make_potential(const std::string& spec, const 
     throw UsageError("unknown --potential '" + spec + "' (expected eam, lj[:eps,sigma,rc] or external:<command>)");
 }
 
+// Ni-Al on the built-in EAM is a known failure (docs/EAM_LIMITATIONS.md, issue #28).
+// Printed before the run so a long search is not the first place the warning appears.
+// stdout lines the tests pin are left as they are; this goes to stderr.
+static void warn_eam_known_failure(const std::string& spec, const std::string& A, const std::string& B) {
+    if (spec != "eam") return;
+    if (!((A == "Ni" && B == "Al") || (A == "Al" && B == "Ni"))) return;
+    std::fprintf(stderr,
+        "warning: Ni-Al with the built-in Zhou04 EAM is a known failure "
+        "(B2 NiAl is unbound; a STABLE line is not evidence a compound exists). "
+        "See docs/EAM_LIMITATIONS.md. Use --potential external:... for the DFT or MACE path.\n");
+}
+
 static int cmd_relax(int argc, char** argv) {
     std::vector<std::string> pos;
     std::string spec = "eam";
@@ -129,6 +141,7 @@ static int cmd_relax(int argc, char** argv) {
     if (pos.size() > 3) { std::fprintf(stderr, "error: unexpected argument %s\n", pos[3].c_str()); usage(); return 1; }
     if (pos.size() < 2) { usage(); return 1; }
     const std::string proto = pos[0], A = pos[1], B = pos.size() > 2 ? pos[2] : pos[1];
+    warn_eam_known_failure(spec, A, B);
     const std::vector<std::string> els = A == B ? std::vector<std::string>{A} : std::vector<std::string>{A, B};
     const int ib = A == B ? 0 : 1;
     const auto protos = prototypes();
@@ -139,8 +152,6 @@ static int cmd_relax(int argc, char** argv) {
     const auto pot = make_potential(spec, els, xo);
     if (volume == 0 && (!ZhouEAM::lookup(A) || !ZhouEAM::lookup(B)))
         throw std::runtime_error("no Zhou04 reference volume for " + (ZhouEAM::lookup(A) ? B : A) + ": pass --volume (A^3/atom)");
-    // A pair this potential is documented to get wrong (Ni-Al with the EAM): warn on stderr; stdout is unchanged.
-    if (const auto known = eam_known_failure(pot->name(), A, B)) std::fputs(known_failure_warning(*known).c_str(), stderr);
     Structure s = P->build(0, ib);
     detail::scale_to_volume(s, volume > 0 ? volume : detail::vegard_volume(A, B, s.fraction(ib)));
     const auto t0 = std::chrono::steady_clock::now();
@@ -268,11 +279,9 @@ static int cmd_search(int argc, char** argv) {
             return 1;
         }
     }
+    warn_eam_known_failure(spec, A, B);
     const auto t0 = std::chrono::steady_clock::now();
     const auto pot = make_potential(spec, {A, B}, xo);
-    // A pair this potential is documented to get wrong (Ni-Al with the EAM) still runs, flagged: a warning on stderr now
-    // and after the results, the verdicts marked, and a "known_failure" object in report.json.
-    if (const auto known = eam_known_failure(pot->name(), A, B)) std::fputs(known_failure_warning(*known).c_str(), stderr);
     auto R = binary_search(A, B, *pot, opt);
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 
@@ -310,10 +319,6 @@ static int cmd_search(int argc, char** argv) {
         std::printf("\n%ld worker evaluations (worker log: %s)\n", ext->evaluations(), ext->log_path().c_str());
     std::printf("\nwrote %s/report.json and %zu structures (POSCAR + extxyz) in %.1f s\n", out.c_str(), R.candidates.size(), secs);
     if (materials) std::printf("wrote %s/materials-contract-%s%s.json (forge.materials.v0; Q_dielectric, loss_tangent, junction_gap_ueV are placeholders)\n", out.c_str(), A.c_str(), B.c_str());
-    if (R.known_failure) {
-        std::fflush(stdout);   // after the table on a terminal, where both streams interleave
-        std::fputs(known_failure_reminder(*R.known_failure).c_str(), stderr);
-    }
     return 0;
 }
 

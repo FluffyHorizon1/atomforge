@@ -8,22 +8,17 @@
 //   5. formation energies -> convex hull -> energy above hull
 //   6. stability screen of on/near-hull candidates: Born elastic + MD heat/quench (+ finite-displacement phonons, optional)
 //
-// A pair the potential is documented to get wrong (eam_limits.hpp: Ni-Al with the Zhou04 EAM) still runs, but the result
-// is flagged: SearchResult::known_failure is set and every verdict ends in kKnownFailureSuffix.
-//
 // Any Potential can drive the search (binary_search(A, B, pot, opt)); the overload without one uses the Zhou04 EAM.
 // Every energy, force and virial evaluation is made sequentially, one at a time, on the one Potential object: there is no
 // threading over candidates, so an ExternalPotential (one worker process) is safe here.
 #pragma once
 #include "analysis.hpp"
-#include "eam_limits.hpp"
 #include "lattice.hpp"
 #include "phonons.hpp"
 #include <algorithm>
 #include <functional>
 #include <numeric>
 #include <iostream>
-#include <optional>
 #include <set>
 #include <sstream>
 
@@ -75,8 +70,19 @@ struct SearchResult {
     std::string refA, refB;
     std::vector<Candidate> candidates;
     std::vector<HullPoint> hull;
-    std::optional<KnownFailure> known_failure;   // set when this potential is documented to fail for A-B (eam_limits.hpp)
+    // True when this result is Ni-Al on the built-in Zhou04 EAM, a known failure
+    // (docs/EAM_LIMITATIONS.md). Additive: other systems leave it false, and
+    // write_report_json emits "eam_known_failure" only when it is true.
+    bool eam_known_failure{false};
 };
+
+// Ni-Al with the Zhou04 EAM is the known failure in docs/EAM_LIMITATIONS.md.
+// Order does not matter. Any other potential, including an external DFT or MACE
+// worker, is not this failure.
+inline bool eam_known_failure_system(const std::string& A, const std::string& B, const std::string& potential) {
+    const bool nial = (A == "Ni" && B == "Al") || (A == "Al" && B == "Ni");
+    return nial && potential == "Zhou04-EAM";
+}
 
 namespace detail {
 inline double vegard_volume(const std::string& A, const std::string& B, double xb) {
@@ -167,7 +173,7 @@ inline SearchResult binary_search(const std::string& A, const std::string& B, co
     };
     const int ia = 0, ib = 1;
     SearchResult R; R.A = A; R.B = B; R.potential = pot.name();
-    R.known_failure = eam_known_failure(R.potential, A, B);
+    R.eam_known_failure = eam_known_failure_system(A, B, R.potential);
     std::mt19937 rng(opt.seed);
     int next_id = 0;
     auto log = [&](const std::string& m) { if (opt.verbose) std::cerr << m << std::flush; };
@@ -280,7 +286,10 @@ inline SearchResult binary_search(const std::string& A, const std::string& B, co
         c.thermal = thermal_check(c.relaxed, pot, opt.md_T, opt.md_steps);
         if (opt.phonons) c.phonons = phonon_check(c.relaxed, pot, opt.phonon_opt);
         c.verdict = screen_verdict(c, opt.phonons);
-        if (R.known_failure) c.verdict += kKnownFailureSuffix;
+        // The screen is relative to this potential's own hull. On the known-failure
+        // EAM a STABLE line is not evidence the compound exists (issue #28).
+        if (R.eam_known_failure)
+            c.verdict += " (EAM known failure; not evidence)";
     }
     return R;
 }
