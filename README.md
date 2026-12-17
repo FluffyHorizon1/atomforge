@@ -83,14 +83,15 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
   Cu₃Au lattice constant and, on a reduced search, that L1₂ Cu₃Au is bound and the hull is consistent. The full
   Cu–Au result above is a recorded run in `results/`, not a test.)
 * **Cu–Ag:** all formation energies positive, so immiscible, as observed (recorded run in `results/`, not a test).
-* **Ni–Al: fails with the EAM.** The generic mixing rule gives formation energies near zero or positive (B2 NiAl: +0.07
-  eV/atom), where calorimetry gives −0.685 eV/atom (−0.60 to −0.70 across methods): an error of about 0.75 eV/atom.
-  Strongly bonding intermetallics need quantum-level energies. Through the external-potential bridge the sign and the
-  size come out right. Periodic DFT (PySCF, PBE with GTH pseudopotentials), converged to the stated ±, gives B2 NiAl
-  −0.638 ± 0.008 eV/atom and L1₂ Ni₃Al −0.417 ± 0.004 eV/atom (calorimetry −0.685 and −0.428). A MACE foundation model
-  (a machine-learned potential fitted to PBE data, not DFT itself) gives B2 NiAl −0.66 eV/atom and L1₂ Ni₃Al −0.43
-  eV/atom, both on the hull and stable in every screen. See [Ni–Al through the bridge](#nial-through-the-bridge) for the
-  runs and their limits.
+* **Ni–Al: fails with the EAM.** The generic mixing rule gives formation energies near zero or positive (B2 NiAl:
+  +0.07 eV/atom), where calorimetry gives −0.685 eV/atom (−0.60 to −0.70 across methods): an error of about
+  0.75 eV/atom. Strongly bonding intermetallics need quantum-level energies. Through the external-potential bridge the
+  sign and the size come out right. Periodic DFT (PySCF, PBE with GTH pseudopotentials) gives B2 NiAl
+  −0.638 ± 0.008 eV/atom and L1₂ Ni₃Al −0.417 ± 0.004 eV/atom (calorimetry −0.685 and −0.428); the ± is an estimate over
+  the k-point, smearing, basis and cutoff steps that were varied, not a bound on every setting. A MACE foundation model
+  (a machine-learned potential fitted to PBE data, not DFT itself) gives B2 NiAl −0.66 eV/atom and L1₂ Ni₃Al
+  −0.43 eV/atom, both on the hull and stable in every screen. See [Ni–Al through the bridge](#nial-through-the-bridge)
+  for the runs and their limits.
   The failure is pinned, not hidden: `eam_nial` asserts the current known-bad numbers (and fails if they change), and
   [docs/EAM_LIMITATIONS.md](docs/EAM_LIMITATIONS.md) lists it with the other EAM limitations and the QPU-stack materials the
   EAM cannot treat at all (no O, N, Si or Nb parameters). `search` and `relax` on Ni–Al with this EAM warn and name that
@@ -362,12 +363,13 @@ calculations, each value read in the source:
 
 Both DFT values here lie inside the experimental spread, and both are less negative than the published PBE values: B2
 NiAl by 0.015 to 0.039 eV/atom (published −0.653 to −0.677), two to five times its error bar, and L1₂ Ni₃Al by 0.011 to
-0.034 (published −0.428 to −0.451), three to eight times its error bar. For B2 NiAl the structure agrees with them: relaxed
-lattice constants 3.535, 4.038 and 2.894 Å (8×8×8) against 3.544, 4.036 and 2.898 Å in Lechermann et al., bulk moduli
-192, 78 and 155 GPa against 189, 75.5 and 155 GPa, and the moment of fcc Ni, 0.64 μB/atom (DZVP, 10×10×10), the same. The
-difference therefore lies in the method (GTH pseudopotentials and Gaussian basis sets, against PAW plane waves or a mixed
-basis), not in convergence; this study has not tracked it down further. The basis correction, three times larger for
-Ni₃Al than for B2 NiAl, points at the Gaussian basis sets as one place to look.
+0.034 (published −0.428 to −0.451), three to eight times its error bar. For B2 NiAl the structure agrees with them:
+relaxed lattice constants 3.535, 4.038 and 2.894 Å (8×8×8) against 3.544, 4.036 and 2.898 Å in Lechermann et al., bulk
+moduli 192, 78 and 155 GPa against 189, 75.5 and 155 GPa, and the moment of fcc Ni, 0.64 μB/atom (DZVP, 10×10×10), the
+same. The difference is therefore more likely in the method (GTH pseudopotentials and Gaussian basis sets, against PAW
+plane waves or a mixed basis) than in the settings varied here, but this study has not shown that: the error bars cover
+only the k-point, smearing, basis and cutoff steps, and the difference has not been tracked down. The basis correction,
+three times larger for Ni₃Al than for B2 NiAl, points at the Gaussian basis sets as one place to look.
 
 Also learned on the way:
 - A minimal basis is qualitatively wrong: SZV gives −1.05 eV/atom at 10×10×10, 0.4 eV/atom too negative, with a
