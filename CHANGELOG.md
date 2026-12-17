@@ -13,6 +13,15 @@
   superseded runs except on `main` (#62).
 
 ### Fixed
+- Materials sidecar: a search through another potential (`--potential lj` or `external:...`) was still described as
+  EAM. `atomforge_computed.fidelity` was `classical-eam`, the caveat began "Classical EAM results, not DFT", and the
+  placeholders' `reason` named an analytic EAM potential. All three now follow the potential: `classical-lj`,
+  `external` (the fidelity is that of the worker's backend and settings, which atomforge does not check) or `unknown`
+  for any other `Potential`. An EAM sidecar is unchanged byte for byte. New CTest group `materials_method`.
+- `report.json`: every string is escaped. The element and potential names, `source` and `parent` were written raw, and
+  `json_escape` passed control characters through, so a worker that named itself with a quote, a backslash or a control
+  character in its handshake gave a report that was not valid JSON. Control characters become `\n`, `\t` or `\u00XX`.
+  A report whose strings need no escaping is unchanged byte for byte.
 - Tests: the CLI helper in `tests/test_eam_limits.cpp` now kills the CLI at its deadline (60 s until the known-failure
   line, else 180 s). The child runs in its own process group; at the deadline the group is SIGKILLed and the child is
   reaped, so a hung CLI cannot outlive the test, and the check fails with a timeout message. A child that closes stdout

@@ -300,6 +300,25 @@ static void test_external_json() {
     CHECK(rejects(std::string("[1\0 5]", 6)), "an embedded NUL must be rejected");
     CHECK(rejects("[1.5.2]") && rejects("[01x]"), "malformed numbers must be rejected");
     CHECK(json::num(0.1) == "0.1" && json::parse("[" + json::num(1.0 / 3) + "]").arr[0].num == 1.0 / 3, "round trip of doubles");
+
+    // A worker names itself in its handshake, and that name goes into report.json as "potential". A name with a quote, a
+    // backslash, a tab and a control character must come out escaped: the report used to be invalid JSON. The worker is
+    // sh: it reads the hello, prints one line (\042 is a quote and \134 a backslash to printf) and waits for end of input:
+    //   {"protocol":1,"name":"my \"tuned\" worker\\v2\t\u0001","masses":[39.948]}
+    ExternalOptions o; o.log_path = log_path("named"); o.hello_timeout_s = 20;
+    ExternalPotential named(R"(sh -c 'read hello; printf "{\042protocol\042:1,\042name\042:\042my \134\042tuned\134\042 worker\134\134v2\134t\134u0001\042,\042masses\042:[39.948]}\n"; read rest')",
+                            {"Ar"}, o);
+    const std::string want = "external:my \"tuned\" worker\\v2\t\x01";
+    CHECK(named.name() == want, "the worker's name was read as '%s'", named.name().c_str());
+    SearchResult R; R.A = "Ar"; R.B = "Ar"; R.potential = named.name();
+    const char* t = std::getenv("TMPDIR");
+    const std::string report = std::string(t && *t ? t : "/tmp") + "/atomforge-test-named-report.json";
+    write_report_json(report, R);
+    std::ifstream in(report); std::stringstream text; text << in.rdbuf();
+    bool valid = true; json::Value J;
+    try { J = json::parse(text.str()); } catch (const ExternalPotentialError& e) { valid = false; std::printf("  %s\n", e.what()); }
+    CHECK(valid && J.get("potential") && J.get("potential")->str == want, "report.json with that worker's name is not valid JSON, or the name changed:\n%s", text.str().c_str());
+    std::remove(report.c_str());
 }
 
 // Locale independence: with a decimal-comma locale active, numbers are still written and read with a point. The locale is
