@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+- CI: `.github/workflows/qpuforge-crosscheck.yml` push and pull-request runs always use the pinned qpuforge commit;
+  only a `workflow_dispatch` `qpuforge_ref` input overrides it, and the `QPUFORGE_REF` repository variable is no longer
+  read. Both checkouts set `persist-credentials: false`, `push` runs only on `main`, and a concurrency group cancels
+  superseded runs except on `main` (#62).
+
 ### Fixed
 - Ni–Al with the built-in Zhou04 EAM: `search` and `relax` warn and name `docs/EAM_LIMITATIONS.md`,
   `report.json` gains `"eam_known_failure": true`, and screen verdicts are suffixed
