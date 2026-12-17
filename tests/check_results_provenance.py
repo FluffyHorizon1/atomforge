@@ -33,7 +33,6 @@ ALLOW_HEADER = {
     "NiAl_pyscf_convergence.json": "SCF cache; the sibling .txt carries the provenance.py header",
     "pyscf_bridge_fd_log.txt": "command and core count only; no date or commit in the file",
     "pyscf_multigrid_check.txt": "versions and core count; PROVENANCE.md records the missing date, command and commit",
-    "pyscf_odd_electron_check.txt": "versions only; PROVENANCE.md records the missing date, command and commit",
     "pyscf_probe_log.txt": "worker log from before the header; no date, command, commit or host",
 }
 
