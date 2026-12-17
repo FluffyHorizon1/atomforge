@@ -51,10 +51,10 @@ pinned ref and runs `tools/qpuforge_crosscheck.sh`: `atomforge search Cu Au --qu
 `qpuforge analyze designs/alpha1-v11/alpha1_v11.json --materials <it>` must exit 0 and skip all three quantities as
 placeholders, and, when that qpuforge has `materials apply`, the saved chip copy must record the sidecar's SHA-256. It is
 the one check that fails when either repository changes the format alone (decision D3, qpuforge
-`docs/design/q16-materials-ingestion.md`). The job is **non-blocking** (`continue-on-error`); `ci.yml` stays the merge
-gate. The qpuforge ref is the `qpuforge_ref` input of a manual run (Actions → "qpuforge reader cross-check" → Run
-workflow), else the repository variable `QPUFORGE_REF`, else `main`; pin a full commit SHA to reproduce a run. A private
-qpuforge needs a read-only token in the secret `QPUFORGE_READ_TOKEN`. Locally:
+`docs/design/q16-materials-ingestion.md`). A failed cross-check fails the workflow; `ci.yml` stays the merge gate.
+Push (on `main` only) and pull-request runs build qpuforge at the pinned commit in the workflow; only the `qpuforge_ref`
+input of a manual run (Actions → "qpuforge reader cross-check" → Run workflow) overrides it, and the repository variable
+`QPUFORGE_REF` is not read. A private qpuforge needs a read-only token in the secret `QPUFORGE_READ_TOKEN`. Locally:
 
 ```bash
 bash tools/qpuforge_crosscheck.sh build/atomforge ../qpuforge/build/qpuforge ../qpuforge
@@ -93,7 +93,8 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
   runs and their limits.
   The failure is pinned, not hidden: `eam_nial` asserts the current known-bad numbers (and fails if they change), and
   [docs/EAM_LIMITATIONS.md](docs/EAM_LIMITATIONS.md) lists it with the other EAM limitations and the QPU-stack materials the
-  EAM cannot treat at all (no O, N, Si or Nb parameters).
+  EAM cannot treat at all (no O, N, Si or Nb parameters). `search` and `relax` on Ni–Al with this EAM warn and name that
+  page; `report.json` sets `eam_known_failure`, and a screen verdict ends with `(EAM known failure; not evidence)`.
 
 ## Testing
 
@@ -120,7 +121,7 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
 | `external_cli_args` [cli, external] | `relax` argument and failure exit codes: 1 for usage and argument errors (including a bad `--potential`), 2 for failures while running (no python3 needed) |
 | `external_search` [physics, external, slow] | `binary_search` through the `lj` worker reproduces the native LJ search exactly; `report.json` names the backend and carries `screen.phonons`; full reduced pipeline (MC included) on the native LJ |
 | `external_pyscf` [physics, external, pyscf, slow] | periodic DFT through the bridge (PBE, gth-szv). On the 1-atom cell of fcc Al at 2×2×2 k-points: the regression energy, the isotropic virial against a finite strain of ±0.2% (agreement within 1%), a hydrostatic FIRE relaxation driven by the DFT stress, the spin-polarised path against the restricted one, and the refusal of an odd electron count, answered twice. On a 2-atom Al cell at the Γ point: one force and the shear virial W_xy against finite differences, and `--multigrid` against the standard integrator. About 6 minutes on 2 threads |
-| `external_mace` [physics, external, mace, slow] | a MACE model through the bridge: forces and virial against finite differences on rattled, sheared B2 NiAl; lattice constants of Ni, Al and NiAl; B2 NiAl formation energy between −0.85 and −0.5 eV/atom |
+| `external_mace` [physics, external, mace, slow] | a MACE model through the bridge: forces and virial against finite differences on rattled, sheared B2 NiAl; lattice constants of Ni, Al and NiAl; B2 NiAl formation energy within 0.001 eV/atom of the measured −0.6593 (`results/NiAl_mace_run.txt`, `results/NiAl_mace_mpa0_relax.txt`, and the same test on torch 2.15.0+cpu; calorimetry −0.685, Rzyman et al.) |
 | `phonons` [physics, phonons] | fcc Cu (EAM) stable, acoustic modes 0 at Γ, X-point frequencies vs experiment, supercell convergence; bcc Cu imaginary at N |
 | `phonons_basis` [unit, phonons] | 4-atom cubic fcc vs 1-atom primitive at q + G; L1₂ Cu₃Au (unequal masses) vs its doubled cell with a reordered basis |
 | `phonons_asr` [unit, phonons] | the sum-rule violation before correction: 1e-13 for the EAM, the finite-difference value for a synthetic egg box |
@@ -128,7 +129,9 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
 | `phonons_lj` [unit, phonons] | Lennard-Jones fcc phonons vs the analytic dispersion (commensurate and interpolated q); force constants through the bridge equal the native ones |
 | `md_invariance` [physics, symmetry] | `run_md` averages and final positions unchanged when the start structure's atoms are shifted by lattice vectors (including shifts that make `run_md` wrap) |
 | `eam_nial` [physics, eam] | the Ni–Al known failure, pinned: B2 NiAl Ef = +0.0676 eV/atom (calorimetry −0.685), B2 above L1₁/L1₀, no prototype bound by more than 50 meV, and `results/NiAl/report.json` equal to a fresh computation. Fails, saying what to update, if the failure changes in either direction |
+| `eam_warn` [physics, eam, cli] | Ni–Al on the Zhou04 EAM warns (`docs/EAM_LIMITATIONS.md`), sets `eam_known_failure` in `report.json`, and suffixes screen verdicts. `search Ni Al --quick` is the CLI check. Cu–Au and elemental Ni do not warn |
 | `eam_scope` [unit, eam] | the Zhou04 table is the 17 metals; O, N, Si and Nb have no parameters and `ZhouEAM` / `binary_search` refuse them, so AlOx, Ta/Nb oxides, TiN and Si cannot be set up |
+| `results_provenance` [unit, qa] | every top-level `results/*.txt` and `results/*.json` has a date, a command, a commit and a host, and is named in `results/PROVENANCE.md`. Historical files that do not are an explicit allow-list in `tests/check_results_provenance.py` |
 | `structure_misc` [unit] | composition, fraction and supercell bookkeeping; errors for unknown elements, prototypes and parent lattices |
 | `io` [unit] | writers throw `cannot write` on unwritable paths; POSCAR, extended XYZ and `report.json` writers checked against the in-memory structure, `report.json` parsed as strict JSON (escaping, empty and real search results) |
 | `cli` [unit, cli, slow] | the `atomforge` executable: unknown, missing, non-numeric and out-of-range `search` arguments fail fast; usage and error exit codes, `elements`, `relax` (stable and Born-unstable cases), and a reduced `search` whose `report.json` and structure files are cross-checked. Runs as `test_atomforge cli <path-to-atomforge>`; the executable checks are skipped without the path |

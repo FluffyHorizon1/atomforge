@@ -12,13 +12,29 @@
 // computation, so the committed record cannot drift from the code unnoticed.
 #include "atomforge/atomforge.hpp"
 #include "json_mini.hpp"
+#include <chrono>
 #include <cmath>
+#include <cerrno>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
+#include <poll.h>
 #include <sstream>
 #include <stdexcept>
+#include <string>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <utility>
+#include <vector>
+
+// The CLI path is a compile-time path to the built executable, not a command-line
+// argument. Passing it through argv and popen is what CodeQL reported on #58.
+#ifndef ATOMFORGE_CLI
+#define ATOMFORGE_CLI ""
+#endif
 
 #ifndef ATOMFORGE_SOURCE_DIR
 #define ATOMFORGE_SOURCE_DIR "."
@@ -141,13 +157,347 @@ static void test_eam_scope() {
     }
 }
 
+struct CliRun {
+    int status;          // exit code; 128 + signal if the child was killed; -1 if it could not be started
+    std::string out;     // stdout and stderr, interleaved
+    bool timed_out;      // the deadline expired and the child's process group was killed
+    long pid;            // child pid (0 if it was never started); always reaped by the time run_child returns
+};
+
+// Deadlines of the CLI helper, in seconds. A hung CLI must not outlive the test, so run_child kills it at the deadline.
+static constexpr int kCliDeadlineS = 180;           // a CLI run that must finish
+static constexpr int kCliWarningDeadlineS = 60;     // a run stopped as soon as the known-failure line is out
+static constexpr int kTermGraceMs = 2000;           // SIGTERM to SIGKILL grace when stopping a child that was not hung
+
+static bool process_alive(pid_t p) {
+    if (::kill(p, 0) != 0) return false;            // ESRCH: gone and reaped
+    std::ifstream f("/proc/" + std::to_string(static_cast<long>(p)) + "/stat");
+    std::string line;
+    if (std::getline(f, line)) {                    // Linux: a zombie (state Z) is dead, only not yet reaped by its new parent
+        const auto rp = line.rfind(')');
+        if (rp != std::string::npos && rp + 2 < line.size() && line[rp + 2] == 'Z') return false;
+    }
+    return true;
+}
+
+// True once the child pid has terminated. WNOWAIT leaves it an unreaped zombie, so its PID, which is also the
+// process-group ID, cannot be reused yet and a killpg(pid) still reaches only the child's own group.
+// block = false polls (WNOHANG). ECHILD (nothing left to wait for) counts as exited.
+static bool leader_exited(pid_t pid, bool block) {
+    for (;;) {
+        siginfo_t si{};
+        if (::waitid(P_PID, static_cast<id_t>(pid), &si, WEXITED | WNOWAIT | (block ? 0 : WNOHANG)) == 0) return si.si_pid == pid;
+        if (errno != EINTR) return true;
+    }
+}
+
+// Runs exe with args (argv, not a shell command) in its own process group and collects stdout+stderr.
+// Ends when the child exits; when stop_marker (if not empty) shows up in the output, after which the child is
+// stopped with SIGTERM and, if it ignores that, SIGKILL; or at timeout_ms, when the whole process group is
+// SIGKILLed and timed_out is set. In every case the group is SIGKILLed while the leader is still unreaped (alive
+// or a zombie), then the leader is reaped, so no member of the group is left running.
+// Limit: a descendant that calls setsid() (or setpgid() into another group) leaves the process group, and
+// killpg cannot reach it. The CLI does not do that; a daemonising child would need a cgroup or PID namespace.
+static CliRun run_child(const std::string& exe, const std::vector<std::string>& args, int timeout_ms, const std::string& stop_marker) {
+    if (exe.empty()) return {-1, "ATOMFORGE_CLI is empty", false, 0};
+    // argv is built before fork(): between fork() and exec() the child only calls async-signal-safe functions
+    // (dup2, close, setpgid, write, execv, _exit), with no allocation.
+    std::vector<std::string> owned;
+    owned.reserve(args.size() + 1);
+    owned.emplace_back(exe);
+    owned.insert(owned.end(), args.begin(), args.end());
+    std::vector<char*> av;
+    av.reserve(owned.size() + 1);
+    for (auto& s : owned) av.push_back(&s[0]);
+    av.push_back(nullptr);
+    int fds[2];
+    if (::pipe(fds) != 0) return {-1, "pipe failed", false, 0};
+    const pid_t pid = ::fork();
+    if (pid < 0) { ::close(fds[0]); ::close(fds[1]); return {-1, "fork failed", false, 0}; }
+    if (pid == 0) {
+        if (::dup2(fds[1], STDOUT_FILENO) < 0 || ::dup2(fds[1], STDERR_FILENO) < 0) _exit(127);
+        ::close(fds[0]);
+        ::close(fds[1]);
+        if (::setpgid(0, 0) != 0) {                 // own group, so one killpg reaches the CLI and anything it spawned
+            static const char msg[] = "[test helper] setpgid failed in the child; not starting it\n";
+            const ssize_t w = ::write(STDOUT_FILENO, msg, sizeof msg - 1);
+            (void)w;
+            _exit(127);                             // never exec outside its own group
+        }
+        ::execv(av[0], av.data());
+        _exit(127);
+    }
+    // Also from the parent, so the group exists before the first killpg. EACCES means the child has already
+    // exec'd, which it only does after its own setpgid succeeded; ESRCH means it has already exited. Anything
+    // else is unexpected: kill the child itself (not the group, which may not exist), reap it and fail.
+    if (::setpgid(pid, pid) != 0 && errno != EACCES && errno != ESRCH) {
+        const std::string err = std::strerror(errno);
+        ::kill(pid, SIGKILL);
+        while (::waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {}
+        ::close(fds[0]);
+        ::close(fds[1]);
+        return {-1, "setpgid failed in the parent: " + err, false, static_cast<long>(pid)};
+    }
+    ::close(fds[1]);
+    std::string out;
+    bool eof = false, exited = false, stopped = false, timed_out = false;
+    int st = 0;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+    auto drain = [&](int wait_ms) {
+        for (;;) {
+            if (eof) return;
+            pollfd pfd{};
+            pfd.fd = fds[0];
+            pfd.events = POLLIN;
+            const int pr = ::poll(&pfd, 1, wait_ms);
+            if (pr < 0 && errno == EINTR) continue;
+            if (pr <= 0) return;
+            char buf[4096];
+            const ssize_t n = ::read(fds[0], buf, sizeof buf);
+            if (n > 0) { out.append(buf, static_cast<std::size_t>(n)); wait_ms = 0; continue; }
+            if (n < 0 && errno == EINTR) continue;
+            eof = true;                              // EOF: the child may have closed stdout and still be running
+            return;
+        }
+    };
+    for (;;) {
+        if (!stop_marker.empty() && out.find(stop_marker) != std::string::npos) { stopped = true; break; }
+        if (leader_exited(pid, false)) { exited = true; break; }
+        if (std::chrono::steady_clock::now() >= deadline) { timed_out = true; break; }
+        if (eof) ::usleep(5000);
+        else drain(20);
+    }
+    if (exited) {
+        eof = false;
+        drain(0);                                    // whatever it wrote before it exited
+    } else {
+        // Deadline, or stopped early. A child that is stopped early gets SIGTERM and a grace period; one that hit
+        // the deadline is hung, so the whole group is SIGKILLed at once.
+        if (stopped) {
+            ::kill(pid, SIGTERM);
+            const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(kTermGraceMs);
+            while (std::chrono::steady_clock::now() < until && !exited) {
+                if (leader_exited(pid, false)) exited = true;
+                else ::usleep(5000);
+            }
+        }
+    }
+    // Sweep the group on every path, including a normal exit, to kill grandchildren the CLI left behind. The
+    // leader has not been reaped yet (leader_exited uses WNOWAIT), so pid is still its PID and the group's ID and
+    // cannot have been reused by an unrelated process group. A killpg after the reap would have that window.
+    ::killpg(pid, SIGKILL);
+    if (!exited) {
+        ::kill(pid, SIGKILL);                        // the leader itself too, in case it never made it into its group
+        leader_exited(pid, true);
+    }
+    while (::waitpid(pid, &st, 0) < 0 && errno == EINTR) {}   // the one reap of the leader
+    ::close(fds[0]);
+    int code = -1;
+    if (WIFEXITED(st)) code = WEXITSTATUS(st);
+    else if (WIFSIGNALED(st)) code = 128 + WTERMSIG(st);
+    if (stopped) code = 0;
+    if (timed_out)
+        out += "\n[test helper] timed out after " + std::to_string(timeout_ms / 1000.0) + " s; the child's process group was killed and reaped\n";
+    return {code, out, timed_out, static_cast<long>(pid)};
+}
+
+// The atomforge CLI. argv is a list of arguments, not a shell command. until_warning stops once the
+// known-failure line has been printed: that line is written before the search, and
+// `search Ni Al --quick` at -O0 exceeds the coverage job's per-test timeout.
+// A CLI that is still running at its deadline (60 s until_warning, else 180 s) is killed and the check fails.
+static CliRun run_cli(const std::vector<std::string>& args, bool until_warning) {
+    const int secs = until_warning ? kCliWarningDeadlineS : kCliDeadlineS;
+    CliRun r = run_child(ATOMFORGE_CLI, args, secs * 1000, until_warning ? "docs/EAM_LIMITATIONS.md" : "");
+    CHECK(!r.timed_out, "the CLI did not finish within its %d s deadline and was killed (args: %s ...)\n%s", secs,
+          args.empty() ? "" : args[0].c_str(), r.out.c_str());
+    return r;
+}
+
+// --- cli_deadline: the helper kills a hung child at its deadline -----------------------------------------------------------------------
+// The test re-executes itself as the hung child (hidden first argument), so it needs no shell, sleep binary or the CLI.
+static std::string g_self;
+
+[[noreturn]] static void child_hang(bool close_stdout) {
+    ::signal(SIGTERM, SIG_IGN);                      // a hung CLI does not stop for SIGTERM
+    const pid_t g = ::fork();
+    if (g == 0) { for (;;) ::pause(); }
+    std::printf("grandchild %ld\n", static_cast<long>(g));
+    std::fflush(stdout);
+    if (close_stdout) { ::close(STDOUT_FILENO); ::close(STDERR_FILENO); }
+    for (;;) ::pause();
+}
+
+// A child that leaves a grandchild running (holding the output pipe) and exits normally.
+[[noreturn]] static void child_exit_orphan() {
+    const pid_t g = ::fork();
+    if (g == 0) { for (;;) ::pause(); }
+    std::printf("grandchild %ld\n", static_cast<long>(g));
+    std::fflush(stdout);
+    std::_Exit(0);
+}
+
+static bool gone_within(pid_t p, int ms) {
+    for (int t = 0; t <= ms; t += 20) {
+        if (!process_alive(p)) return true;
+        ::usleep(20000);
+    }
+    return !process_alive(p);
+}
+
+static long parse_grandchild(const std::string& out) {
+    const auto k = out.find("grandchild ");
+    return k == std::string::npos ? 0 : std::atol(out.c_str() + k + 11);
+}
+
+static void test_cli_deadline() {
+    std::puts("[cli_deadline] the CLI helper kills a hung child, its process group and reaps it at the deadline");
+    using clock = std::chrono::steady_clock;
+    int st = 0;
+    {   // hung child with a grandchild: killed at the 1 s deadline, not after 180 s
+        const auto t0 = clock::now();
+        const CliRun r = run_child(g_self, {"__hang"}, 1000, "");
+        const double s = std::chrono::duration<double>(clock::now() - t0).count();
+        CHECK(r.timed_out, "a hung child did not report timed_out");
+        CHECK(s >= 0.9 && s < 10.0, "deadline run took %.2f s, expected about 1 s", s);
+        CHECK(r.status == 128 + SIGKILL, "hung child status %d, expected %d (SIGKILL)", r.status, 128 + SIGKILL);
+        CHECK(r.out.find("timed out after") != std::string::npos, "no clear timeout message in:\n%s", r.out.c_str());
+        const long g = parse_grandchild(r.out);
+        CHECK(g > 0, "the hung child did not report its grandchild pid:\n%s", r.out.c_str());
+        CHECK(r.pid > 0 && !process_alive(static_cast<pid_t>(r.pid)), "the hung child is still alive");
+        if (g > 0) CHECK(gone_within(static_cast<pid_t>(g), 5000), "the grandchild %ld survived the deadline kill (orphan)", g);
+        CHECK(::waitpid(-1, &st, WNOHANG) < 0 && errno == ECHILD, "an unreaped (zombie) child is left behind");
+    }
+    {   // the child closed stdout and then hung: EOF must not turn into an unbounded wait
+        const auto t0 = clock::now();
+        const CliRun r = run_child(g_self, {"__hang_closed"}, 1000, "");
+        const double s = std::chrono::duration<double>(clock::now() - t0).count();
+        CHECK(r.timed_out && s < 10.0, "a child that closed stdout and hung was not killed at its deadline (%.2f s)", s);
+        const long g = parse_grandchild(r.out);
+        CHECK(g > 0 && gone_within(static_cast<pid_t>(g), 5000), "grandchild %ld of the closed-stdout child survived", g);
+        CHECK(::waitpid(-1, &st, WNOHANG) < 0 && errno == ECHILD, "an unreaped (zombie) child is left behind");
+    }
+    {   // a child that finishes normally: exit code and output are reported, no timeout
+        const CliRun r = run_child(g_self, {"__exit3"}, 30000, "");
+        CHECK(!r.timed_out && r.status == 3 && r.out == "hello\n", "normal child: status %d timed_out %d out '%s'", r.status, r.timed_out ? 1 : 0, r.out.c_str());
+    }
+    {   // a child that exits normally but leaves a grandchild running: the sweep before the reap kills the grandchild
+        const auto t0 = clock::now();
+        const CliRun r = run_child(g_self, {"__exit_orphan"}, 30000, "");
+        const double s = std::chrono::duration<double>(clock::now() - t0).count();
+        CHECK(!r.timed_out && r.status == 0 && s < 10.0, "orphaning child: status %d timed_out %d (%.2f s)", r.status, r.timed_out ? 1 : 0, s);
+        const long g = parse_grandchild(r.out);
+        CHECK(g > 0, "the orphaning child did not report its grandchild pid:\n%s", r.out.c_str());
+        if (g > 0) CHECK(gone_within(static_cast<pid_t>(g), 5000), "grandchild %ld survived its parent's normal exit (no sweep)", g);
+        CHECK(::waitpid(-1, &st, WNOHANG) < 0 && errno == ECHILD, "an unreaped (zombie) child is left behind");
+    }
+    {   // stopped early on a marker; the child ignores SIGTERM, so it takes the SIGKILL escalation
+        const auto t0 = clock::now();
+        const CliRun r = run_child(g_self, {"__hang"}, 30000, "grandchild ");
+        const double s = std::chrono::duration<double>(clock::now() - t0).count();
+        CHECK(!r.timed_out && r.status == 0, "early stop: status %d timed_out %d", r.status, r.timed_out ? 1 : 0);
+        CHECK(s < 10.0, "early stop took %.2f s", s);
+        const long g = parse_grandchild(r.out);
+        CHECK(g > 0 && gone_within(static_cast<pid_t>(g), 5000), "grandchild %ld survived the early stop", g);
+        CHECK(!process_alive(static_cast<pid_t>(r.pid)), "the child survived the early stop");
+        CHECK(::waitpid(-1, &st, WNOHANG) < 0 && errno == ECHILD, "an unreaped (zombie) child is left behind");
+    }
+}
+
+static void test_eam_warn() {
+    std::puts("[eam_warn] Ni-Al Zhou04 EAM: warning, report flag, verdict is not evidence");
+    CHECK(eam_known_failure_system("Ni", "Al", "Zhou04-EAM"), "Ni-Al on Zhou04 should be the known failure");
+    CHECK(eam_known_failure_system("Al", "Ni", "Zhou04-EAM"), "Al-Ni order should be the known failure");
+    CHECK(!eam_known_failure_system("Cu", "Au", "Zhou04-EAM"), "Cu-Au is not this known failure");
+    CHECK(!eam_known_failure_system("Ni", "Al", "external:mace(model)"), "an external potential is the route out, not the failure");
+
+    SearchOptions o;
+    o.verbose = false;
+    o.ss_parents.clear();
+    o.mc_parents.clear();
+    o.prototypes = {"L1_2", "B2"};
+    o.md_steps = 20;
+    o.screen_window = 1.0;
+    const SearchResult R = binary_search("Ni", "Al", o);
+    CHECK(R.eam_known_failure, "Ni-Al search did not set eam_known_failure");
+    CHECK(std::abs(R.muA + 4.45) < 0.01 && std::abs(R.muB + 3.58) < 0.01, "elemental references moved");
+    int screened = 0;
+    for (const auto& c : R.candidates) {
+        if (!c.screened) continue;
+        ++screened;
+        CHECK(c.verdict.find("(EAM known failure; not evidence)") != std::string::npos,
+              "verdict '%s' is missing the known-failure suffix", c.verdict.c_str());
+    }
+    CHECK(screened >= 1, "no Ni-Al candidate was screened, so the suffix was not exercised");
+
+    const auto dir = std::filesystem::temp_directory_path() / "atomforge-eam-warn";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    write_report_json((dir / "library.json").string(), R);
+    {
+        std::ifstream f(dir / "library.json");
+        std::stringstream ss; ss << f.rdbuf();
+        const mini_json::Value J = mini_json::parse(ss.str());
+        CHECK(J.has("eam_known_failure") && J.at("eam_known_failure").type == mini_json::Value::Bool && J.at("eam_known_failure").b,
+              "report.json should carry eam_known_failure true");
+    }
+    const SearchResult cu = binary_search("Cu", "Au", o);
+    CHECK(!cu.eam_known_failure, "Cu-Au search set eam_known_failure");
+    for (const auto& c : cu.candidates)
+        if (c.screened) CHECK(c.verdict.find("EAM known failure") == std::string::npos, "Cu-Au verdict was tagged: %s", c.verdict.c_str());
+    write_report_json((dir / "cuau.json").string(), cu);
+    {
+        std::ifstream f(dir / "cuau.json");
+        std::stringstream ss; ss << f.rdbuf();
+        const mini_json::Value J = mini_json::parse(ss.str());
+        CHECK(!J.has("eam_known_failure"), "Cu-Au report.json must not gain eam_known_failure");
+    }
+
+    const auto quick = run_cli({"search", "Ni", "Al", "--quick", "--out", (dir / "quick").string()}, true);
+    CHECK(quick.status == 0 && quick.out.find("known failure") != std::string::npos,
+          "search Ni Al --quick did not warn:\n%s", quick.out.c_str());
+    const std::string nial_out = (dir / "nial").string();
+    const auto finished = run_cli({"search", "Ni", "Al", "--no-ss", "--no-mc", "--prototypes", "L1_2,B2", "--md-steps", "20", "--out", nial_out}, false);
+    CHECK(finished.status == 0, "short Ni-Al search exited %d\n%s", finished.status, finished.out.c_str());
+    CHECK(finished.out.find("docs/EAM_LIMITATIONS.md") != std::string::npos, "short Ni-Al search did not warn");
+    {
+        std::ifstream f(nial_out + "/report.json");
+        std::stringstream ss; ss << f.rdbuf();
+        const mini_json::Value J = mini_json::parse(ss.str());
+        CHECK(J.at("potential").s == "Zhou04-EAM" && J.has("eam_known_failure") && J.at("eam_known_failure").b,
+              "CLI report.json missing the flag");
+        bool tagged = false;
+        for (const auto& c : J.at("candidates").a)
+            if (c.has("screen") && c.at("screen").at("verdict").s.find("(EAM known failure; not evidence)") != std::string::npos)
+                tagged = true;
+        CHECK(tagged, "CLI report has no suffixed screen verdict");
+    }
+    const auto relax = run_cli({"relax", "B2", "Ni", "Al", "--no-elastic"}, false);
+    CHECK(relax.status == 0 && relax.out.find("docs/EAM_LIMITATIONS.md") != std::string::npos,
+          "relax B2 Ni Al did not warn (status %d)", relax.status);
+    const auto elemental = run_cli({"relax", "A1", "Ni", "--no-elastic"}, false);
+    CHECK(elemental.status == 0 && elemental.out.find("known failure") == std::string::npos,
+          "relax A1 Ni should not warn about the Ni-Al failure");
+    const auto cu_cli = run_cli({"search", "Cu", "Au", "--no-ss", "--no-mc", "--prototypes", "L1_2", "--md-steps", "20", "--out", (dir / "cu").string()}, false);
+    CHECK(cu_cli.status == 0 && cu_cli.out.find("known failure") == std::string::npos,
+          "Cu-Au search printed the Ni-Al warning");
+    std::filesystem::remove_all(dir);
+}
+
 int main(int argc, char** argv) {
     const char* g = argc > 1 ? argv[1] : "all";
+    // Hidden child modes of cli_deadline: this binary re-executes itself as a hung or short-lived child.
+    if (!std::strcmp(g, "__hang")) child_hang(false);
+    if (!std::strcmp(g, "__hang_closed")) child_hang(true);
+    if (!std::strcmp(g, "__exit_orphan")) child_exit_orphan();
+    if (!std::strcmp(g, "__exit3")) { std::puts("hello"); return 3; }
+    g_self = std::filesystem::absolute(argv[0]).string();
     const bool all = !std::strcmp(g, "all");
     bool ran = false;
     if (all || !std::strcmp(g, "eam_nial")) { test_eam_nial(); ran = true; }
     if (all || !std::strcmp(g, "eam_scope")) { test_eam_scope(); ran = true; }
-    if (!ran) { std::fprintf(stderr, "usage: test_eam_limits [eam_nial|eam_scope|all]\n"); return 2; }
+    if (all || !std::strcmp(g, "eam_warn")) { test_eam_warn(); ran = true; }
+    if (all || !std::strcmp(g, "cli_deadline")) { test_cli_deadline(); ran = true; }
+    if (!ran) { std::fprintf(stderr, "usage: test_eam_limits [eam_nial|eam_scope|eam_warn|cli_deadline|all]\n"); return 2; }
     std::printf("\n%d checks passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -33,6 +33,12 @@ What this shows:
   only two candidates it calls `STABLE (on hull, mechanically + thermally …)` are bcc-ordered Al-rich cells (NiAl₃ at
   −10.4 meV and NiAl₇ at −9.8 meV/atom). Those are artefacts of an almost flat energy landscape, not predictions; do not
   read a Ni–Al `STABLE` from this potential as evidence a compound exists.
+- **The CLI says so.** `atomforge search` and `atomforge relax` on Ni–Al with the built-in EAM
+  (the default `--potential eam`) print a warning on stderr that names this page and
+  `--potential external`. `report.json` gains an additive field `"eam_known_failure": true`.
+  Each screen verdict is suffixed ` (EAM known failure; not evidence)`. The formation energies
+  are unchanged, and `eam_nial` still pins them. An external potential does not warn and does
+  not set the field.
 - The README gives the reason: strongly bonding intermetallics need quantum-level energies (DFT). The EAM's alloy energies
   come from combining single-element fits with a generic mixing rule, which has no term for the charge transfer and
   directional d-band bonding that bind Ni–Al.

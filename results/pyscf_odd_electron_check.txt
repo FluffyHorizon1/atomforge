@@ -1,6 +1,6 @@
-# Date: 2026-12-03T13:01Z. Command: python quantum/check_pyscf_odd_electrons.py. atomforge commit ff5b609.
-# Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.10GHz), Linux 6.18.44-fc-v1157.
-# pyscf 2.15.1, numpy 2.5.5, Python 3.13.18, 2 threads.
+# Date: 2026-12-17T03:39Z. Command: python quantum/check_pyscf_odd_electrons.py. atomforge commit 8c1eaa9.
+# Host: 8 cores (Intel(R) Xeon(R) Processor), Linux 6.12.115+.
+# pyscf 2.15.1, numpy 2.5.5, Python 3.13.5, 2 threads.
 # fcc Al, 1-atom cell, a = 4.05 A, gth-szv, PBE, Fermi smearing 0.01 Ha. Energies in Hartree per cell.
 mesh   e/cell SCF      electrons/cell                E                F converged
 2x2x2  3     KRKS           3.000000      -2.07587970      -2.07630646 True

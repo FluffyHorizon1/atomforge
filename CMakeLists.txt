@@ -160,11 +160,17 @@ endif()
 # EAM limits (tests/test_eam_limits.cpp): the Ni-Al known failure pinned as it is, and which elements the Zhou04 EAM cannot treat.
 if(ATOMFORGE_BUILD_TESTS)
   add_executable(test_eam_limits tests/test_eam_limits.cpp)
+  add_dependencies(test_eam_limits atomforge_cli)
   target_link_libraries(test_eam_limits PRIVATE atomforge)
   target_compile_options(test_eam_limits PRIVATE -Wall -Wextra -O3)
-  target_compile_definitions(test_eam_limits PRIVATE ATOMFORGE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  target_compile_definitions(test_eam_limits PRIVATE ATOMFORGE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+                             "ATOMFORGE_CLI=\"$<TARGET_FILE:atomforge_cli>\"")
   add_test(NAME eam_nial COMMAND test_eam_limits eam_nial)
   set_tests_properties(eam_nial PROPERTIES LABELS "physics eam" TIMEOUT 300)
+  add_test(NAME eam_warn COMMAND test_eam_limits eam_warn)
+  set_tests_properties(eam_warn PROPERTIES LABELS "physics eam cli" TIMEOUT 300)
+  add_test(NAME cli_deadline COMMAND test_eam_limits cli_deadline)
+  set_tests_properties(cli_deadline PROPERTIES LABELS "unit cli" TIMEOUT 120)
   add_test(NAME eam_scope COMMAND test_eam_limits eam_scope)
   set_tests_properties(eam_scope PROPERTIES LABELS "unit eam" TIMEOUT 120)
 endif()
@@ -182,5 +188,23 @@ if(ATOMFORGE_BUILD_TESTS)
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   add_test(NAME nial_results_scf COMMAND python3 ${_nial_results} scf)
   set_tests_properties(nial_results_scf PROPERTIES LABELS "pyscf" TIMEOUT 300 SKIP_RETURN_CODE 77
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+endif()
+
+# #51: every results/*.txt and results/*.json carries date, command, commit and host,
+# and is named in results/PROVENANCE.md, unless tests/check_results_provenance.py allow-lists it.
+# No SKIP_RETURN_CODE: a missing python3 fails the test. The plain ctest jobs pick this up;
+# the label-filtered pyscf and mace jobs run it explicitly.
+if(ATOMFORGE_BUILD_TESTS)
+  add_test(NAME results_provenance COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_results_provenance.py)
+  set_tests_properties(results_provenance PROPERTIES LABELS "unit;qa" TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+endif()
+
+# #52: the skip allow-list itself. Runs in every job that executes plain ctest.
+# A missing python3 fails the test (no SKIP_RETURN_CODE), which is the point.
+if(ATOMFORGE_BUILD_TESTS)
+  add_test(NAME ctest_skip_policy COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_ctest_skips.py --self-test)
+  set_tests_properties(ctest_skip_policy PROPERTIES LABELS "unit;ci" TIMEOUT 30
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()

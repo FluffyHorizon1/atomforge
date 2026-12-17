@@ -1,22 +1,24 @@
 # Cross-repo check of the forge.materials.v0 sidecar (decision D3, qpuforge docs/design/q16-materials-ingestion.md):
 # build qpuforge's reader at a pinned ref and let it read the sidecar this atomforge commit writes.
 #
-# Non-blocking: the job has continue-on-error, so a qpuforge ref that does not build (or a private qpuforge without
-# a token) shows as a failed step in this workflow but never fails atomforge's own CI (.github/workflows/ci.yml),
-# which stays the merge gate. Make it required only by an explicit branch-protection change.
+# A failed cross-check fails this workflow: the job does not set continue-on-error. ci.yml is a
+# separate workflow and is unchanged. Whether this workflow is a required check is a branch-protection
+# setting and is not changed here.
 #
-# qpuforge ref: the workflow_dispatch input `qpuforge_ref`, else the repository variable QPUFORGE_REF, else the
-# pinned fallback below. Pin a branch or a full commit SHA there to reproduce a run. If qpuforge is private, add a
-# read-only token for it as the secret QPUFORGE_READ_TOKEN (contents: read on FluffyHorizon1/qpuforge); without it
-# the default GITHUB_TOKEN is used, which can only read public repositories.
+# qpuforge ref: push and pull_request runs always use the pinned fallback below. Only a manual workflow_dispatch run
+# may override it, with the input qpuforge_ref (a branch, tag or full commit SHA); the repository variable
+# QPUFORGE_REF is not read. If qpuforge is private, add a read-only token for it as the secret QPUFORGE_READ_TOKEN
+# (contents: read on FluffyHorizon1/qpuforge); without it the default GITHUB_TOKEN is used, which can only read public
+# repositories. Neither checkout persists credentials.
 #
-# Temporary pin: qpuforge is frozen while unexplained pushes on 30 Nov 2026 14:06-14:08 GMT are investigated.
-# The fallback is the known-good pre-freeze commit 9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037 (9b3b54d). Return this
-# to a moving ref once qpuforge is cleared. The QPUFORGE_REF variable still overrides the pin.
+# Fallback pin (PR #24, squash 6362e98): build qpuforge at the known-good reader commit
+# 9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037 (9b3b54d). Only workflow_dispatch qpuforge_ref overrides it. Moving the
+# pin is a separate decision.
 name: qpuforge reader cross-check
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -28,17 +30,23 @@ on:
 permissions:
   contents: read
 
+# One run per pull request or branch. A newer push cancels an older run except on main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   qpuforge-reader:
     name: qpuforge reader reads atomforge's sidecar
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    continue-on-error: true
     env:
-      # Fallback pin (see header). QPUFORGE_REF overrides it; return the SHA to a moving ref once qpuforge is cleared.
-      QPUFORGE_REF: ${{ inputs.qpuforge_ref || vars.QPUFORGE_REF || '9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037' }}
+      # Fallback pin from PR #24 (known-good reader 9b3b54d). Only a workflow_dispatch qpuforge_ref overrides it.
+      QPUFORGE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.qpuforge_ref || '9b3b54dd99ecd13e5d9f7ef13e98d6502a0fb037' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Check out qpuforge (${{ env.QPUFORGE_REF }})
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,6 +55,7 @@ jobs:
           ref: ${{ env.QPUFORGE_REF }}
           path: qpuforge
           token: ${{ secrets.QPUFORGE_READ_TOKEN || github.token }}
+          persist-credentials: false
 
       - name: Install toolchain
         run: |
