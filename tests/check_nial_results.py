@@ -42,6 +42,11 @@ FORMATION = {"NiAl": (1 / 2, 1 / 8, 1 / 8), "Ni3Al": (1 / 4, 3 / 16, 1 / 16)}
 POLARISED = {"Ni": True, "Al": False, "NiAl": False, "Ni3Al": True}
 # Smearing of the estimate, and the (k, sigma) of the TZV2P - DZVP correction.
 BEST = {"NiAl": (0.005, 6, 0.005), "Ni3Al": (0.0025, 8, 0.0025)}
+# The cutoff rows of each compound: basis, k, sigma, and the cutoffs above 400 Ha that were run.
+CUTOFF_ROWS = {
+    "NiAl": ((DZVP, 6, 0.005, (800.0,)), (TZV2P, 6, 0.005, (800.0,))),
+    "Ni3Al": ((DZVP, 6, 0.0025, (800.0,)),),
+}
 PHASE = {"NiAl": "B2 NiAl", "Ni3Al": "L1_2 Ni3Al"}
 
 # The table prints the estimate with %.4f eV/atom. Half of that last place (1e-4)
@@ -81,23 +86,28 @@ def best_estimates(cache):
 
     Best estimate: DZVP at 10x10x10 plus (TZV2P - DZVP). The bar is the sum of the
     k-mesh step 8 -> 10, the smearing step down by half at 8x8x8, the basis step
-    TZVP -> TZV2P at 6x6x6 and 0.005 Ha, and the cutoff step 400 -> 800 Ha on B2 NiAl
-    (SZV, 2x2x2), the only cutoff row. This is the arithmetic in
-    quantum/nial_pyscf_convergence.py, written out again so the check does not call it.
+    TZVP -> TZV2P at 6x6x6 and 0.005 Ha, and the cutoff term: the largest change of Ef
+    from 400 Ha to a higher cutoff in the compound's own cutoff rows. This is the
+    arithmetic in quantum/nial_pyscf_convergence.py, written out again so the check
+    does not call it.
     """
-    cut = [ef_zero(cache, "NiAl", SZV, 2, 0.005, c) for c in (400.0, 800.0)]
     found = []
     for compound, (sigma, kb, sb) in BEST.items():
         terms = {
             "k": (ef_zero(cache, compound, DZVP, 8, sigma), ef_zero(cache, compound, DZVP, 10, sigma)),
             "sigma": (ef_zero(cache, compound, DZVP, 8, sigma), ef_zero(cache, compound, DZVP, 8, sigma / 2)),
             "basis": (ef_zero(cache, compound, TZVP, 6, 0.005), ef_zero(cache, compound, TZV2P, 6, 0.005)),
-            "cutoff": tuple(cut),
         }
+        for basis, k, s, higher in CUTOFF_ROWS[compound]:
+            for cut in higher:
+                terms["cutoff %s %g" % (basis, cut)] = (
+                    ef_zero(cache, compound, basis, k, s, 400.0), ef_zero(cache, compound, basis, k, s, cut))
         corr = (ef_zero(cache, compound, DZVP, kb, sb), ef_zero(cache, compound, TZV2P, kb, sb))
         if any(v is None for pair in list(terms.values()) + [corr] for v in pair):
             raise SystemExit("%s: the cache is missing an energy the best estimate needs" % PHASE[compound])
-        steps = [abs(b - a) for a, b in terms.values()]
+        change = {name: abs(b - a) for name, (a, b) in terms.items()}
+        cutoff = max(v for name, v in change.items() if name.startswith("cutoff "))
+        steps = [change["k"], change["sigma"], change["basis"], cutoff]
         correction = corr[1] - corr[0]
         found.append({
             "compound": compound,
