@@ -89,7 +89,7 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
   +0.07 eV/atom), where calorimetry gives −0.685 eV/atom (−0.60 to −0.70 across methods): an error of about
   0.75 eV/atom. Strongly bonding intermetallics need quantum-level energies. Through the external-potential bridge the
   sign and the size come out right. Periodic DFT (PySCF, PBE with GTH pseudopotentials) gives B2 NiAl
-  −0.638 ± 0.008 eV/atom and L1₂ Ni₃Al −0.417 ± 0.004 eV/atom (calorimetry −0.685 and −0.428); the ± is an estimate over
+  −0.638 ± 0.008 eV/atom and L1₂ Ni₃Al −0.417 ± 0.005 eV/atom (calorimetry −0.685 and −0.428); the ± is an estimate over
   the k-point, smearing, basis and cutoff steps that were varied, not a bound on every setting. A MACE foundation model
   (a machine-learned potential fitted to PBE data, not DFT itself) gives B2 NiAl −0.66 eV/atom and L1₂ Ni₃Al
   −0.43 eV/atom, both on the hull and stable in every screen. See [Ni–Al through the bridge](#nial-through-the-bridge)
@@ -155,7 +155,7 @@ energy, analytic forces and the stress tensor, which is everything the FIRE rela
 with 27 k-points took about 60 s per evaluation (`results/pyscf_probe_log.txt`; that run is spin-restricted with an odd
 number of electrons over the k-mesh, so its energy is that of a charged cell, but its timing stands). For Ni–Al this
 rung has now been climbed through the bridge: converged PBE gives the formation energies of B2 NiAl and L1₂ Ni₃Al as
-−0.638 ± 0.008 and −0.417 ± 0.004 eV/atom, where calorimetry gives −0.685 and −0.428 and the EAM +0.07 for NiAl, and a
+−0.638 ± 0.008 and −0.417 ± 0.005 eV/atom, where calorimetry gives −0.685 and −0.428 and the EAM +0.07 for NiAl, and a
 MACE foundation model gives formation energies, elastic constants, phonons and a hull of the right sign and size ([Ni–Al
 through the bridge](#nial-through-the-bridge)). Still out of reach on a 4-core machine is a relaxation or a search with
 DFT forces and stress at converged settings: one such evaluation of B2 NiAl would take an estimated 5 to 10 hours or
@@ -283,7 +283,8 @@ phases (Ni₅Al₃, Ni₂Al₃, NiAl₃), so the hull says nothing about their c
 
 **PySCF** (`quantum/nial_pyscf_convergence.py`; tables and best estimates in `results/NiAl_pyscf_convergence.txt`, every
 SCF with its settings and wall time in `results/NiAl_pyscf_convergence.json`, how the cache was filled in
-`results/PROVENANCE.md`; PySCF 2.15.1, 4 threads, 2026-11-28). This is periodic Kohn–Sham DFT: PBE, GTH-PBE
+`results/PROVENANCE.md`; PySCF 2.15.1, 4 threads, 2026-11-28, with twelve SCFs for the cutoff rows added on 2026-12-03
+and 2026-12-17). This is periodic Kohn–Sham DFT: PBE, GTH-PBE
 pseudopotentials (Ni with 18 valence electrons, Al with 3), MOLOPT Gaussian basis sets and Fermi smearing. Each
 formation energy comes from total energies at the experimental lattice constants: fcc Ni in its 4-atom cubic cell,
 spin-polarised; fcc Al in its 4-atom cubic cell; B2 NiAl; and L1₂ Ni₃Al in its 4-atom cubic cell, spin-polarised. Every
@@ -299,7 +300,9 @@ unrounded energies of the record.
 
 | varied (the rest as in the best estimate) | values | Ef (eV/atom) | error term |
 |---|---|---|---|
-| density cutoff (SZV, 2×2×2) | 200, 400, 800 Ha, PySCF's default | −1.6417, −1.6236, −1.6235, −1.6235 | 0.1 meV (400 → 800 Ha) |
+| density cutoff (SZV, 2×2×2) | 200, 400, 800 Ha, PySCF's default | −1.6417, −1.6236, −1.6235, −1.6235 | (0.11 meV from 400 to 800 Ha; a first check, not in the ±) |
+| density cutoff (DZVP, 6×6×6) | 400, 800 Ha | −0.6184, −0.6184 | (0.07 meV) |
+| density cutoff (TZV2P, 6×6×6) | 400, 800 Ha | −0.6102, −0.6102 | 0.08 meV, the larger of the two |
 | smearing σ (DZVP, 8×8×8) | 0.005, 0.0025 Ha | −0.6410, −0.6402 | 0.9 meV |
 | k-mesh (DZVP) | 2³, 4³, 6³, 8³, 10³ | −0.9599, −0.6745, −0.6184, −0.6410, −0.6465 | 5.4 meV |
 | basis (6×6×6) | SZV, DZVP, TZVP, TZV2P | −1.0367, −0.6184, −0.6087, −0.6102 | 1.6 meV |
@@ -310,9 +313,10 @@ shows that E0 no longer depends on σ. The best estimate combines DZVP at 10×10
 at 6×6×6, +0.008 eV/atom (TZVP − DZVP is +0.010 eV/atom at 4³, 6³ and 8³ alike):
 
 **B2 NiAl, PBE with GTH pseudopotentials: Ef = −0.638 ± 0.008 eV/atom** at the experimental lattice constants. The ± is
-the sum of the error terms in the table: for the cutoff and the smearing, the change from the value used (400 Ha,
-0.005 Ha) to the next; for the k-mesh and the basis, the change at the last step. It measures numerical convergence
-within this functional, these pseudopotentials and this family of basis sets, not their accuracy.
+the sum of four error terms from the table: for the cutoff, the larger of the changes from 400 to 800 Ha with DZVP and
+with TZV2P, the two basis sets of the estimate; for the smearing, the change from the value used (0.005 Ha) to the
+next; for the k-mesh and the basis, the change at the last step. It measures numerical convergence within this
+functional, these pseudopotentials and this family of basis sets, not their accuracy.
 
 Relaxed: energy–volume scans (DZVP, five lattice constants from −2% to +2%, third-order Birch–Murnaghan fits) give at
 8×8×8 a = 3.535 Å for Ni (B = 192 GPa), 4.038 Å for Al (78 GPa) and 2.894 Å for B2 NiAl (155 GPa); at 6×6×6 they gave
@@ -331,15 +335,17 @@ estimate therefore rests on the magnetic state, at 0.0025 Ha.
 | basis (6×6×6, 0.005 Ha, no moment) | DZVP, TZVP, TZV2P | −0.4295, −0.4048, −0.4068 | 1.9 meV |
 | basis (8×8×8, 0.0025 Ha, ferromagnetic) | DZVP, TZV2P | −0.4386, −0.4163 | |
 | k-mesh (DZVP, 0.005 Ha, no moment) | 6³, 8³, 10³ | −0.4295, −0.4341, −0.4355 | |
-| density cutoff | as for B2 NiAl | | 0.1 meV |
+| density cutoff (DZVP, 6×6×6, 0.0025 Ha, ferromagnetic) | 400, 800 Ha | −0.4325, −0.4317 | 0.8 meV |
 
 The best estimate combines DZVP at 10×10×10 and 0.0025 Ha with the basis correction TZV2P − DZVP in the magnetic state
 at 8×8×8, +0.022 eV/atom. Without the moment, at 6×6×6 and 0.005 Ha, the correction is the same, +0.023; for B2 NiAl
 it was +0.008. TZVP was not run in the magnetic state, so the basis error term is the last basis step without the
-moment, and the cutoff term is that of B2 NiAl, the only phase whose cutoff was varied:
+moment. The cutoff term is Ni₃Al's own, and about ten times that of B2 NiAl. From 400 to 800 Ha the total energy of fcc
+Ni falls by 0.8 meV/atom and that of B2 NiAl by 0.3, which cancels in Ef to less than 0.1 meV; that of Ni₃Al rises by
+0.2, so its Ef moves by 0.8 meV. Until these rows were run, Ni₃Al used the 0.1 meV of B2 NiAl:
 
-**L1₂ Ni₃Al, PBE with GTH pseudopotentials, ferromagnetic: Ef = −0.417 ± 0.004 eV/atom** at the experimental lattice
-constant, with the ± built as for B2 NiAl. The lattice constant of Ni₃Al was not scanned.
+**L1₂ Ni₃Al, PBE with GTH pseudopotentials, ferromagnetic: Ef = −0.417 ± 0.005 eV/atom** at the experimental lattice
+constant; the ± is the sum of the four error terms in this table. The lattice constant of Ni₃Al was not scanned.
 
 The moment and its energy agree with published spin-polarised PBE. All-electron PBE at a = 3.568 Å gives 0.77 μB per
 formula unit and a magnetic energy, E(non-magnetic) − E(ferromagnetic), of 22 meV per formula unit, 5.5 meV/atom
@@ -366,7 +372,7 @@ calculations, each value read in the source:
 
 Both DFT values here lie inside the experimental spread, and both are less negative than the published PBE values: B2
 NiAl by 0.015 to 0.039 eV/atom (published −0.653 to −0.677), two to five times its error bar, and L1₂ Ni₃Al by 0.011 to
-0.034 (published −0.428 to −0.451), three to eight times its error bar. For B2 NiAl the structure agrees with them:
+0.034 (published −0.428 to −0.451), two to seven times its error bar. For B2 NiAl the structure agrees with them:
 relaxed lattice constants 3.535, 4.038 and 2.894 Å (8×8×8) against 3.544, 4.036 and 2.898 Å in Lechermann et al., bulk
 moduli 192, 78 and 155 GPa against 189, 75.5 and 155 GPa, and the moment of fcc Ni, 0.64 μB/atom (DZVP, 10×10×10), the
 same. The difference is therefore more likely in the method (GTH pseudopotentials and Gaussian basis sets, against PAW

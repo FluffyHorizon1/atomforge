@@ -18,6 +18,25 @@
   "t_scf": 79.12924194335938,
   "wall": 79.1292507648468
  },
+ "Al|TZV2P-MOLOPT-SR-GTH|k6|s0.005|c800|r": {
+  "a": 4.05,
+  "cycles": 4,
+  "e": -8.293286492269187,
+  "e_zero": -8.294747761031704,
+  "f": -8.29620902979422,
+  "mesh": [
+   100,
+   100,
+   100
+  ],
+  "moment": 0.0,
+  "name": "pyscf(PBE/TZV2P-MOLOPT-SR-GTH/gth-pbe,k=6,6,6,sigma=0.005Ha,cut=800Ha,multigrid)",
+  "nao": 88,
+  "nk": 216,
+  "nk_ibz": 20,
+  "t_scf": 102.10206866264343,
+  "wall": 102.10207796096802
+ },
  "Al|TZV2P-MOLOPT-SR-GTH|k8|s0.0025|c400|r": {
   "a": 4.05,
   "cycles": 4,
@@ -165,6 +184,44 @@
   "t_scf": 26.55428171157837,
   "wall": 26.55429196357727
  },
+ "Al|gth-dzvp-molopt-sr|k6|s0.0025|c400|r": {
+  "a": 4.05,
+  "cycles": 4,
+  "e": -8.288642599632071,
+  "e_zero": -8.289085390807774,
+  "f": -8.289528181983476,
+  "mesh": [
+   72,
+   72,
+   72
+  ],
+  "moment": 0.0,
+  "name": "pyscf(PBE/gth-dzvp-molopt-sr/gth-pbe,k=6,6,6,sigma=0.0025Ha,cut=400Ha,multigrid)",
+  "nao": 52,
+  "nk": 216,
+  "nk_ibz": 20,
+  "t_scf": 82.14940857887268,
+  "wall": 82.14941954612732
+ },
+ "Al|gth-dzvp-molopt-sr|k6|s0.0025|c800|r": {
+  "a": 4.05,
+  "cycles": 4,
+  "e": -8.288642600894239,
+  "e_zero": -8.289085392051131,
+  "f": -8.289528183208024,
+  "mesh": [
+   100,
+   100,
+   100
+  ],
+  "moment": 0.0,
+  "name": "pyscf(PBE/gth-dzvp-molopt-sr/gth-pbe,k=6,6,6,sigma=0.0025Ha,cut=800Ha,multigrid)",
+  "nao": 52,
+  "nk": 216,
+  "nk_ibz": 20,
+  "t_scf": 77.11554527282715,
+  "wall": 77.11555552482605
+ },
  "Al|gth-dzvp-molopt-sr|k6|s0.005|c400|r": {
   "cycles": 4,
   "e": -8.287764215160955,
@@ -258,6 +315,25 @@
   "nk_ibz": 20,
   "t_scf": 62.38738489151001,
   "wall": 62.38739347457886
+ },
+ "Al|gth-dzvp-molopt-sr|k6|s0.005|c800|r": {
+  "a": 4.05,
+  "cycles": 4,
+  "e": -8.287764216396717,
+  "e_zero": -8.289228744624413,
+  "f": -8.29069327285211,
+  "mesh": [
+   100,
+   100,
+   100
+  ],
+  "moment": 0.0,
+  "name": "pyscf(PBE/gth-dzvp-molopt-sr/gth-pbe,k=6,6,6,sigma=0.005Ha,cut=800Ha,multigrid)",
+  "nao": 52,
+  "nk": 216,
+  "nk_ibz": 20,
+  "t_scf": 77.51567769050598,
+  "wall": 77.51568818092346
  },
  "Al|gth-dzvp-molopt-sr|k8|s0.00125|c400|r": {
   "a": 4.05,
@@ -666,6 +742,44 @@
   "t_scf": 1545.1531600952148,
   "wall": 1545.1533510684967
  },
+ "Ni3Al|gth-dzvp-molopt-sr|k6|s0.0025|c400|u": {
+  "a": 3.572,
+  "cycles": 14,
+  "e": -510.0614906236917,
+  "e_zero": -510.06239395954617,
+  "f": -510.0632972954006,
+  "mesh": [
+   63,
+   63,
+   63
+  ],
+  "moment": 0.724562983563935,
+  "name": "pyscf(PBE/gth-dzvp-molopt-sr/gth-pbe,k=6,6,6,sigma=0.0025Ha,cut=400Ha,spin-polarised,multigrid)",
+  "nao": 91,
+  "nk": 216,
+  "nk_ibz": 20,
+  "t_scf": 606.4484329223633,
+  "wall": 606.4484481811523
+ },
+ "Ni3Al|gth-dzvp-molopt-sr|k6|s0.0025|c800|u": {
+  "a": 3.572,
+  "cycles": 14,
+  "e": -510.06146514424427,
+  "e_zero": -510.06236862348516,
+  "f": -510.0632721027261,
+  "mesh": [
+   87,
+   87,
+   87
+  ],
+  "moment": 0.7245296043164258,
+  "name": "pyscf(PBE/gth-dzvp-molopt-sr/gth-pbe,k=6,6,6,sigma=0.0025Ha,cut=800Ha,spin-polarised,multigrid)",
+  "nao": 91,
+  "nk": 216,
+  "nk_ibz": 20,
+  "t_scf": 520.2464566230774,
+  "wall": 520.2464656829834
+ },
  "Ni3Al|gth-dzvp-molopt-sr|k6|s0.005|c400|u": {
   "a": 3.572,
   "cycles": 18,
@@ -760,6 +874,25 @@
   "nk_ibz": 20,
   "t_scf": 77.25579333305359,
   "wall": 77.2558012008667
+ },
+ "NiAl|TZV2P-MOLOPT-SR-GTH|k6|s0.005|c800|r": {
+  "a": 2.887,
+  "cycles": 11,
+  "e": -171.42866374721802,
+  "e_zero": -171.4297831374397,
+  "f": -171.4309025276614,
+  "mesh": [
+   71,
+   71,
+   71
+  ],
+  "moment": 0.0,
+  "name": "pyscf(PBE/TZV2P-MOLOPT-SR-GTH/gth-pbe,k=6,6,6,sigma=0.005Ha,cut=800Ha,multigrid)",
+  "nao": 64,
+  "nk": 216,
+  "nk_ibz": 20,
+  "t_scf": 99.06148600578308,
+  "wall": 99.06149458885193
  },
  "NiAl|TZVP-MOLOPT-SR-GTH|k4|s0.005|c400|r": {
   "cycles": 10,
@@ -982,6 +1115,25 @@
   "nk_ibz": 20,
   "t_scf": 57.46111726760864,
   "wall": 57.46113300323486
+ },
+ "NiAl|gth-dzvp-molopt-sr|k6|s0.005|c800|r": {
+  "a": 2.887,
+  "cycles": 10,
+  "e": -171.42548517780628,
+  "e_zero": -171.42660897149884,
+  "f": -171.42773276519142,
+  "mesh": [
+   71,
+   71,
+   71
+  ],
+  "moment": 0.0,
+  "name": "pyscf(PBE/gth-dzvp-molopt-sr/gth-pbe,k=6,6,6,sigma=0.005Ha,cut=800Ha,multigrid)",
+  "nao": 39,
+  "nk": 216,
+  "nk_ibz": 20,
+  "t_scf": 72.66336941719055,
+  "wall": 72.6633780002594
  },
  "NiAl|gth-dzvp-molopt-sr|k8|s0.0025|c400|r": {
   "a": 2.887,
@@ -1295,6 +1447,25 @@
   "t_scf": 595.8735218048096,
   "wall": 595.8735361099243
  },
+ "Ni|TZV2P-MOLOPT-SR-GTH|k6|s0.005|c800|u": {
+  "a": 3.524,
+  "cycles": 11,
+  "e": -677.2382149182479,
+  "e_zero": -677.2450024555313,
+  "f": -677.2517899928148,
+  "mesh": [
+   88,
+   88,
+   88
+  ],
+  "moment": 2.6908369949358546,
+  "name": "pyscf(PBE/TZV2P-MOLOPT-SR-GTH/gth-pbe,k=6,6,6,sigma=0.005Ha,cut=800Ha,spin-polarised,multigrid)",
+  "nao": 168,
+  "nk": 216,
+  "nk_ibz": 20,
+  "t_scf": 716.185252904892,
+  "wall": 716.1852629184723
+ },
  "Ni|TZV2P-MOLOPT-SR-GTH|k8|s0.0025|c400|u": {
   "a": 3.524,
   "cycles": 11,
@@ -1442,6 +1613,44 @@
   "t_scf": 279.73597383499146,
   "wall": 279.7359871864319
  },
+ "Ni|gth-dzvp-molopt-sr|k6|s0.0025|c400|u": {
+  "a": 3.524,
+  "cycles": 11,
+  "e": -677.2337594805899,
+  "e_zero": -677.2353992782648,
+  "f": -677.2370390759398,
+  "mesh": [
+   62,
+   62,
+   62
+  ],
+  "moment": 2.8295083776913192,
+  "name": "pyscf(PBE/gth-dzvp-molopt-sr/gth-pbe,k=6,6,6,sigma=0.0025Ha,cut=400Ha,spin-polarised,multigrid)",
+  "nao": 104,
+  "nk": 216,
+  "nk_ibz": 20,
+  "t_scf": 737.4303176403046,
+  "wall": 737.4303667545319
+ },
+ "Ni|gth-dzvp-molopt-sr|k6|s0.0025|c800|u": {
+  "a": 3.524,
+  "cycles": 11,
+  "e": -677.2338789235091,
+  "e_zero": -677.2355187247018,
+  "f": -677.2371585258946,
+  "mesh": [
+   88,
+   88,
+   88
+  ],
+  "moment": 2.829516426410953,
+  "name": "pyscf(PBE/gth-dzvp-molopt-sr/gth-pbe,k=6,6,6,sigma=0.0025Ha,cut=800Ha,spin-polarised,multigrid)",
+  "nao": 104,
+  "nk": 216,
+  "nk_ibz": 20,
+  "t_scf": 604.9613306522369,
+  "wall": 604.961343050003
+ },
  "Ni|gth-dzvp-molopt-sr|k6|s0.005|c400|u": {
   "cycles": 11,
   "e": -677.2284645538236,
@@ -1535,6 +1744,25 @@
   "nk_ibz": 20,
   "t_scf": 520.0508379936218,
   "wall": 520.0508642196655
+ },
+ "Ni|gth-dzvp-molopt-sr|k6|s0.005|c800|u": {
+  "a": 3.524,
+  "cycles": 11,
+  "e": -677.2285843359831,
+  "e_zero": -677.2354142053715,
+  "f": -677.2422440747599,
+  "mesh": [
+   88,
+   88,
+   88
+  ],
+  "moment": 2.675026749533047,
+  "name": "pyscf(PBE/gth-dzvp-molopt-sr/gth-pbe,k=6,6,6,sigma=0.005Ha,cut=800Ha,spin-polarised,multigrid)",
+  "nao": 104,
+  "nk": 216,
+  "nk_ibz": 20,
+  "t_scf": 602.2516956329346,
+  "wall": 602.2517096996307
  },
  "Ni|gth-dzvp-molopt-sr|k8|s0.00125|c400|u": {
   "a": 3.524,

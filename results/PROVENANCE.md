@@ -1,13 +1,14 @@
 # Provenance of the records, added afterwards
 
 Every other file in `results/` is the unedited output of the command that made it. This file is not program output. It
-was written by hand on 2026-11-28, after the runs, from the shell history of the session that ran them, and gives what
-a record leaves out about its own command and the conditions under which its timings were taken. The scripts that make
+was written by hand on 2026-11-28, after the runs, from the shell history of the session that ran them, and has had
+entries added by hand for later runs. It gives what a record leaves out about its own command and the conditions under
+which its timings were taken. The scripts that make
 records now print their date, command and commit themselves (`quantum/provenance.py`).
 
-All runs below used one host: 4 cores (Intel(R) Xeon(R) Processor @ 2.30GHz), 15 GB, Linux 6.18.44, Python 3.13.18 in a
-virtualenv with pyscf 2.15.1 and numpy 2.5.5, and for MACE mace-torch 0.3.17, torch 2.15.0+cu132 (run on the CPU) and
-ASE 3.30.0.
+Unless an entry says otherwise, a run below used one host: 4 cores (Intel(R) Xeon(R) Processor @ 2.30GHz), 15 GB,
+Linux 6.18.44, Python 3.13.18 in a virtualenv with pyscf 2.15.1 and numpy 2.5.5, and for MACE mace-torch 0.3.17, torch
+2.15.0+cu132 (run on the CPU) and ASE 3.30.0.
 
 ## `NiAl_pyscf_bridge_cost.txt`
 
@@ -66,18 +67,37 @@ the SCF cycles and the wall time. It was filled by successive invocations of
 python3 quantum/nial_pyscf_convergence.py [--cache results/NiAl_pyscf_convergence.json] --set NAME [--set NAME ...]
 ```
 
-from 11:36 UTC on, at commits f81c45a to 463decd; the last SCF finished before the date in the first line of the `.txt`.
+The first 100 SCFs were made on 2026-11-28 from 11:36 UTC on, at commits f81c45a to 463decd.
 The set names changed between those versions; the SCF code path is `worker.PySCF.scf` throughout. Three runs were
 stopped and resumed from the cache: one by the two-hour limit on the session's background jobs (14:05 UTC); the L1₂
 Ni₃Al set by hand (17:55 UTC), to move it to a detached process; and the 8×8×8 energy-volume scan by hand 1.5 minutes
 after it started (20:43 UTC), to run the ferromagnetic basis check of Ni₃Al first. A stopped SCF is lost; the finished
 ones are kept. Recomputing everything from scratch is `python3 quantum/nial_pyscf_convergence.py --cache new.json`.
 
-The wall times are those of single SCFs (energies only) on 4 threads. Two of them shared the machine with other work: an
-8-second build of the CLI at the lowest priority (14:33 UTC), and, during the L1₂ Ni₃Al SCF at 10×10×10, C++ builds at
-the lowest priority and about five minutes of the bridge's C++ tests, some at priority 10 (18:19 to 18:34 UTC), so that
-SCF's wall time is somewhat high. File edits and agents reading files, searching the web and doing arithmetic ran
-alongside many of them.
+Twelve SCFs were added later for the cutoff rows (sets `1-cutoff-basis` and `9-ni3al-magnetic-cutoff`, #39). They were
+run by the same script at later commits of the branch `scs-bot/nial-quantum`, with the cache in a scratch directory;
+the committed cache is the 100 entries above plus these twelve, written in the script's own format.
+
+- 2026-12-03, 13:03 to 15:02 UTC, commit 328883b, `--set 8-eos-ni3al`: an energy-volume scan of L1₂ Ni₃Al with its
+  references (DZVP, 6×6×6, 0.0025 Ha), a set that is not in the script at this commit and belongs to #26. Its three
+  SCFs at the experimental lattice constants (Ni, Al, Ni₃Al) are the 400 Ha row of `9-ni3al-magnetic-cutoff`; the rest
+  of the scan is not in the committed cache. Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.10GHz), Linux
+  6.18.44-fc-v1157, pyscf 2.15.1, numpy 2.5.5, Python 3.13.18. A review of the repository by several agents ran on the
+  same machine at the time (reading files, fetching sources, short commands), so these three wall times are upper
+  bounds.
+- 2026-12-17, 18:55 to 19:43 UTC, commit 1b9f0ae, `--set 1-cutoff-basis` (six SCFs at 800 Ha) and then
+  `--set 9-ni3al-magnetic-cutoff` (three at 800 Ha). Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.30GHz), Linux
+  6.18.44-fc-v2771, pyscf 2.15.1, numpy 2.5.3, Python 3.13.18. Nothing else computed; agents reading files and doing
+  arithmetic ran alongside.
+
+The date, command, commit and host in the first two lines of the `.txt` are those of the last reprint with `--table`,
+not of the SCFs; a reprint computes nothing.
+
+The wall times are those of single SCFs (energies only) on 4 threads. Two of the first 100 shared the machine with
+other work: an 8-second build of the CLI at the lowest priority (14:33 UTC), and, during the L1₂ Ni₃Al SCF at
+10×10×10, C++ builds at the lowest priority and about five minutes of the bridge's C++ tests, some at priority 10
+(18:19 to 18:34 UTC), so that SCF's wall time is somewhat high. File edits and agents reading files, searching the web
+and doing arithmetic ran alongside many of them.
 
 ## `CuAg_run.txt`, `CuAu_run.txt` and `NiAl_run.txt`
 
