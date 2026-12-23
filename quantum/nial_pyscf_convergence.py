@@ -69,6 +69,11 @@ POLARISED = {"Ni": True, "Al": False, "NiAl": False, "Ni3Al": True}
 SZV, DZVP, TZVP, TZV2P = "gth-szv-molopt-sr", "gth-dzvp-molopt-sr", "TZVP-MOLOPT-SR-GTH", "TZV2P-MOLOPT-SR-GTH"
 CUT = 400.0     # Hartree; the cutoff sets (SZV at 2^3, DZVP and TZV2P at 6^3, Ni3Al at 6^3) measure its error
 BASE = (DZVP, 4, 0.005, CUT)
+# The multigrid density is built from blocks of at most this many k-points (worker.py --multigrid-k-block): PySCF holds
+# density matrices in primitive Gaussians for all k-points of the full mesh at once, about 15 MB per k-point for the
+# 4-atom spin-polarised Ni cell, so 12x12x12 does not fit in 14 GB. The blocks add up to the same density
+# (results/pyscf_multigrid_kblock_check.txt). A mesh of up to 256 k-points is one block.
+K_BLOCK = 256
 SETS = {
     "1-cutoff": [(SZV, 2, 0.005, c) for c in (200.0, 400.0, 800.0, None)],
     "1-cutoff-basis": [(DZVP, 6, 0.005, c) for c in (400.0, 800.0, 1200.0)] + [(TZV2P, 6, 0.005, c) for c in (400.0, 800.0)],
@@ -107,6 +112,8 @@ def key(system, basis, k, sigma, cut, polarised, scale=1.0):
 def run(system, basis, k, sigma, cut, polarised, threads, scale=1.0):
     args = ["pyscf", "--basis", basis, "--kpts", "%d,%d,%d" % (k, k, k), "--smearing", "%g" % sigma, "--multigrid",
             "--conv-tol", "1e-8", "--max-cycle", "150", "--threads", str(threads)]
+    if K_BLOCK:
+        args += ["--multigrid-k-block", str(K_BLOCK)]
     if cut is not None:
         args += ["--ke-cutoff", "%g" % cut]
     if polarised:
