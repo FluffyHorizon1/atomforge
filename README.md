@@ -38,9 +38,11 @@ Writes the interchange sidecar defined in qpuforge
 `main`; first proposed on branch `docs/materials-data-contract`, commit `f64238f`); the writer is
 `include/atomforge/materials.hpp`.
 
-- **Real (computed by the EAM model):** `produced_by`, `system`, `structures_ref`, and an additive optional block
-  `atomforge_computed` with elemental references and hull phases (energies, formation energies, cell edges and angles, Born
-  elastic constants). These are classical-EAM numbers, not DFT.
+- **Real (computed by the search's potential, the EAM unless `--potential` chose another):** `produced_by`, `system`,
+  `structures_ref`, and an additive optional block `atomforge_computed` with elemental references and hull phases
+  (energies, formation energies, cell edges and angles, Born elastic constants). `atomforge_computed.fidelity` says what
+  made them: `classical-eam` for the EAM (not DFT), `classical-lj` for `--potential lj`, or `external` for a worker, whose
+  fidelity is that of its backend and settings.
 - **Placeholders (not computed, `value: null`, `status: "placeholder"`):** `Q_dielectric`, `loss_tangent`,
   `junction_gap_ueV`. They are listed in the top-level `placeholders` array. Do not copy them into a chip JSON.
 
@@ -83,14 +85,15 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
   Cu₃Au lattice constant and, on a reduced search, that L1₂ Cu₃Au is bound and the hull is consistent. The full
   Cu–Au result above is a recorded run in `results/`, not a test.)
 * **Cu–Ag:** all formation energies positive, so immiscible, as observed (recorded run in `results/`, not a test).
-* **Ni–Al: fails with the EAM.** The generic mixing rule gives formation energies near zero or positive (B2 NiAl: +0.07
-  eV/atom), where calorimetry gives −0.685 eV/atom (−0.60 to −0.70 across methods): an error of about 0.75 eV/atom.
-  Strongly bonding intermetallics need quantum-level energies. Through the external-potential bridge the sign and the
-  size come out right. Periodic DFT (PySCF, PBE with GTH pseudopotentials), converged to the stated ±, gives B2 NiAl
-  −0.638 ± 0.008 eV/atom and L1₂ Ni₃Al −0.417 ± 0.004 eV/atom (calorimetry −0.685 and −0.428). A MACE foundation model
-  (a machine-learned potential fitted to PBE data, not DFT itself) gives B2 NiAl −0.66 eV/atom and L1₂ Ni₃Al −0.43
-  eV/atom, both on the hull and stable in every screen. See [Ni–Al through the bridge](#nial-through-the-bridge) for the
-  runs and their limits.
+* **Ni–Al: fails with the EAM.** The generic mixing rule gives formation energies near zero or positive (B2 NiAl:
+  +0.07 eV/atom), where calorimetry gives −0.685 eV/atom (−0.60 to −0.70 across methods): an error of about
+  0.75 eV/atom. Strongly bonding intermetallics need quantum-level energies. Through the external-potential bridge the
+  sign and the size come out right. Periodic DFT (PySCF, PBE with GTH pseudopotentials) gives B2 NiAl
+  −0.638 ± 0.008 eV/atom and L1₂ Ni₃Al −0.417 ± 0.004 eV/atom (calorimetry −0.685 and −0.428); the ± is an estimate over
+  the k-point, smearing, basis and cutoff steps that were varied, not a bound on every setting. A MACE foundation model
+  (a machine-learned potential fitted to PBE data, not DFT itself) gives B2 NiAl −0.66 eV/atom and L1₂ Ni₃Al
+  −0.43 eV/atom, both on the hull and stable in every screen. See [Ni–Al through the bridge](#nial-through-the-bridge)
+  for the runs and their limits.
   The failure is pinned, not hidden: `eam_nial` asserts the current known-bad numbers (and fails if they change), and
   [docs/EAM_LIMITATIONS.md](docs/EAM_LIMITATIONS.md) lists it with the other EAM limitations and the QPU-stack materials the
   EAM cannot treat at all (no O, N, Si or Nb parameters). `search` and `relax` on Ni–Al with this EAM warn and name that
@@ -116,7 +119,7 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
 | `external_relax` [physics, external] | FIRE with full cell through the bridge: same steps, energy and volume as the native run; residual force and stress |
 | `external_errors` [unit, external] | missing worker, early exit, handshake timeout, wrong protocol, crash, hang, NaN, wrong shape, bad JSON, wrong id, worker-side error, stderr log, a worker killed by a signal, an exit status that comes 0.5 s after the socket closes (on reading and on writing) |
 | `external_cli` [cli, external] | `atomforge relax --potential external:...` end to end against `--potential lj`, a reduced `search` through the worker (report names the backend, has `screen.phonons`), and the error exits |
-| `external_json` [unit, external] | the protocol's JSON reader and number formatting (no python3 needed) |
+| `external_json` [unit, external] | the protocol's JSON reader and number formatting; a worker that names itself with a quote, a backslash, a tab and a control character still gives a valid `report.json` (no python3 needed) |
 | `external_locale` [unit, external] | JSON numbers and a whole handshake under a de_DE decimal-comma locale, generated with `localedef` into a temporary `LOCPATH`; skipped if that is not possible |
 | `external_cli_args` [cli, external] | `relax` argument and failure exit codes: 1 for usage and argument errors (including a bad `--potential`), 2 for failures while running (no python3 needed) |
 | `external_search` [physics, external, slow] | `binary_search` through the `lj` worker reproduces the native LJ search exactly; `report.json` names the backend and carries `screen.phonons`; full reduced pipeline (MC included) on the native LJ |
@@ -133,7 +136,8 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
 | `eam_scope` [unit, eam] | the Zhou04 table is the 17 metals; O, N, Si and Nb have no parameters and `ZhouEAM` / `binary_search` refuse them, so AlOx, Ta/Nb oxides, TiN and Si cannot be set up |
 | `results_provenance` [unit, qa] | every top-level `results/*.txt` and `results/*.json` has a date, a command, a commit and a host, and is named in `results/PROVENANCE.md`. Historical files that do not are an explicit allow-list in `tests/check_results_provenance.py` |
 | `structure_misc` [unit] | composition, fraction and supercell bookkeeping; errors for unknown elements, prototypes and parent lattices |
-| `io` [unit] | writers throw `cannot write` on unwritable paths; POSCAR, extended XYZ and `report.json` writers checked against the in-memory structure, `report.json` parsed as strict JSON (escaping, empty and real search results) |
+| `io` [unit] | writers throw `cannot write` on unwritable paths; POSCAR, extended XYZ and `report.json` writers checked against the in-memory structure, `report.json` parsed as strict JSON (every string escaped, the element and potential names included; empty and real search results) |
+| `materials_method` [materials, unit] | the sidecar's `atomforge_computed.fidelity`, caveat and placeholder reasons follow the potential: the EAM text exactly as before, and `classical-lj`, `external` or `unknown` with no mention of EAM otherwise |
 | `cli` [unit, cli, slow] | the `atomforge` executable: unknown, missing, non-numeric and out-of-range `search` arguments fail fast; usage and error exit codes, `elements`, `relax` (stable and Born-unstable cases), and a reduced `search` whose `report.json` and structure files are cross-checked. Runs as `test_atomforge cli <path-to-atomforge>`; the executable checks are skipped without the path |
 
 It does not cover the Monte Carlo ordering search beyond the reduced hull and CLI runs, or MD thermodynamics beyond the
@@ -362,12 +366,13 @@ calculations, each value read in the source:
 
 Both DFT values here lie inside the experimental spread, and both are less negative than the published PBE values: B2
 NiAl by 0.015 to 0.039 eV/atom (published −0.653 to −0.677), two to five times its error bar, and L1₂ Ni₃Al by 0.011 to
-0.034 (published −0.428 to −0.451), three to eight times its error bar. For B2 NiAl the structure agrees with them: relaxed
-lattice constants 3.535, 4.038 and 2.894 Å (8×8×8) against 3.544, 4.036 and 2.898 Å in Lechermann et al., bulk moduli
-192, 78 and 155 GPa against 189, 75.5 and 155 GPa, and the moment of fcc Ni, 0.64 μB/atom (DZVP, 10×10×10), the same. The
-difference therefore lies in the method (GTH pseudopotentials and Gaussian basis sets, against PAW plane waves or a mixed
-basis), not in convergence; this study has not tracked it down further. The basis correction, three times larger for
-Ni₃Al than for B2 NiAl, points at the Gaussian basis sets as one place to look.
+0.034 (published −0.428 to −0.451), three to eight times its error bar. For B2 NiAl the structure agrees with them:
+relaxed lattice constants 3.535, 4.038 and 2.894 Å (8×8×8) against 3.544, 4.036 and 2.898 Å in Lechermann et al., bulk
+moduli 192, 78 and 155 GPa against 189, 75.5 and 155 GPa, and the moment of fcc Ni, 0.64 μB/atom (DZVP, 10×10×10), the
+same. The difference is therefore more likely in the method (GTH pseudopotentials and Gaussian basis sets, against PAW
+plane waves or a mixed basis) than in the settings varied here, but this study has not shown that: the error bars cover
+only the k-point, smearing, basis and cutoff steps, and the difference has not been tracked down. The basis correction,
+three times larger for Ni₃Al than for B2 NiAl, points at the Gaussian basis sets as one place to look.
 
 Also learned on the way:
 - A minimal basis is qualitatively wrong: SZV gives −1.05 eV/atom at 10×10×10, 0.4 eV/atom too negative, with a
