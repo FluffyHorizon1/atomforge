@@ -2,6 +2,7 @@
 //   test_materials_contract <group>      groups: schema placeholders determinism roundtrip method real_search
 // Exit code 0 = pass. Each group prints PASS/FAIL lines; any failed check makes the group fail.
 #include "atomforge/atomforge.hpp"
+#include "atomforge/lj.hpp"
 #include "json_mini.hpp"
 #include <cmath>
 #include <cstdio>
@@ -225,7 +226,16 @@ static void test_method() {
     CHECK(eam.path("quantities.Q_dielectric.reason").s == eam_reason);
     CHECK(eam.path("quantities.loss_tangent.reason").s == eam_reason);
     auto keys = [](const Value& x) { std::vector<std::string> k; for (auto& kv : x.o) k.push_back(kv.first); return k; };
-    const std::pair<const char*, const char*> cases[] = {{"LJ(eps=0.010400,sigma=3.400000,rc=8.500000)", "classical-lj"},
+    // The EAM and LJ names come from the potentials themselves, so a renamed potential cannot leave its branch behind.
+    // (An external name is "external:" + the worker's own; tests/test_external.cpp pins that prefix.)
+    const std::string eam_name = ZhouEAM({"Cu", "Au"}).name(), lj_name = LennardJones({"Ar", "Kr"}).name();
+    CHECK(eam_name == synthetic().potential);
+    {
+        SearchResult R = synthetic();
+        R.potential = eam_name;
+        CHECK(parsed(R).path("atomforge_computed.fidelity").s == "classical-eam");
+    }
+    const std::pair<std::string, const char*> cases[] = {{lj_name, "classical-lj"},
                                                          {"external:mace mace-mpa-0-medium", "external"},
                                                          {"external:pyscf PBE gth-szv", "external"},
                                                          {"my-potential", "unknown"}};
@@ -233,7 +243,7 @@ static void test_method() {
         SearchResult R = synthetic();
         R.potential = pot;
         const Value v = parsed(R);
-        std::printf("%-46s fidelity %s\n", pot, v.path("atomforge_computed.fidelity").s.c_str());
+        std::printf("%-46s fidelity %s\n", pot.c_str(), v.path("atomforge_computed.fidelity").s.c_str());
         CHECK(v.path("produced_by.potential_or_method").s == pot && v.path("atomforge_computed.method").s == pot);
         CHECK(v.path("atomforge_computed.fidelity").s == fidelity);
         const std::string& caveat = v.path("atomforge_computed.caveat").s;

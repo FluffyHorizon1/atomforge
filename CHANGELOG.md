@@ -20,6 +20,9 @@
 - `report.json`: a non-finite number was written as `inf` or `nan`, which JSON does not have: `search Cu Au --T inf`
   gave `"md_T": inf, "md_rms_disp": -nan`. Such a number is now `null`, as it already was in the sidecar. Finite
   numbers are written as before.
+- Tests: `external_json` also requires the exact escaped spelling of its worker's name in `report.json` (the protocol's
+  reader, which it parsed the report with, accepts raw control characters) and writes to a temporary file of its own;
+  `materials_method` takes the EAM and LJ names from `ZhouEAM::name()` and `LennardJones::name()` instead of copies.
 - Materials sidecar: a search through another potential (`--potential lj` or `external:...`) was still described as
   EAM. `atomforge_computed.fidelity` was `classical-eam`, the caveat began "Classical EAM results, not DFT", and the
   placeholders' `reason` named an analytic EAM potential. All three now follow the potential: `classical-lj`,
