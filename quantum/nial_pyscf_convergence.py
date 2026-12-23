@@ -74,7 +74,7 @@ SETS = {
     "1-cutoff-basis": [(b, 6, 0.005, c) for b in (DZVP, TZV2P) for c in (400.0, 800.0)],
     "2-smearing": [(SZV, 4, s, CUT) for s in (0.01, 0.005, 0.0025)],
     "3-kpoints-szv": [(SZV, k, 0.005, CUT) for k in (2, 4, 6, 8, 10)],
-    "4-kpoints-dzvp": [(DZVP, k, 0.005, CUT) for k in (2, 4, 6, 8, 10, 12)],
+    "4-kpoints-dzvp": [(DZVP, k, 0.005, CUT) for k in (2, 4, 6, 8, 10, 12, 14)],
     "5-kpoints-tzvp": [(TZVP, k, 0.005, CUT) for k in (4, 6, 8)],
     "6-basis": [(b, 6, 0.005, CUT) for b in (SZV, DZVP, TZVP, TZV2P)],
     "7-smearing-dzvp": [(DZVP, 8, s, CUT) for s in (0.005, 0.0025)],
