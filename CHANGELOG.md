@@ -13,6 +13,14 @@
   superseded runs except on `main` (#62).
 
 ### Fixed
+- Tests and docs: `eam_nial` compares all ten ordered prototypes of `results/NiAl/report.json` with a fresh computation.
+  It compared B2 NiAl only, while the README, `docs/EAM_LIMITATIONS.md` and the test's own header said that the file was
+  checked. The record's solid-solution and Monte Carlo entries stay unchecked, and the three now say so and why: the test
+  does not compute them, and the Monte Carlo entries depend on the build. The record is from a `-march=native` build,
+  which reproduces it byte for byte; without that flag MC-bcc NiAl₃, the deepest hull point, comes out at −11.2 instead
+  of −10.4 meV/atom. `results/PROVENANCE.md` gives the reconstructed command and build of `NiAl_run.txt`, `CuAu_run.txt`
+  and `CuAg_run.txt` and how they were verified. The test's failure message no longer names a "PROVENANCE command" that
+  was not there, and the "test to invert" paragraph of `docs/EAM_LIMITATIONS.md` now says only what a failure means.
 - Materials sidecar: a search through another potential (`--potential lj` or `external:...`) was still described as
   EAM. `atomforge_computed.fidelity` was `classical-eam`, the caveat began "Classical EAM results, not DFT", and the
   placeholders' `reason` named an analytic EAM potential. All three now follow the potential: `classical-lj`,

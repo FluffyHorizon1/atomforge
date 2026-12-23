@@ -45,12 +45,21 @@ What this shows:
 
 `eam_nial` pins B2 Ef (+0.0676 ± 0.002), the lowest prototype (−0.0092, L1₂ NiAl₃), the equiatomic ordering and the
 prototype-only hull, states the failure as inequalities (Ef > 0, more than 0.5 eV from experiment, no prototype binding by
-more than 50 meV), and checks `results/NiAl/report.json` against a fresh computation. It runs in well under a second
-(prototypes only: no Monte Carlo, no screening), so it is in the default `ctest`.
+more than 50 meV), and compares the ten ordered prototypes of `results/NiAl/report.json`, B2 among them, with a fresh
+computation: all ten have to be found, each with its formation energy within 1e-6 eV/atom. It runs in well under a second
+(prototypes only: no solid solutions, no Monte Carlo, no screening), so it is in the default `ctest`.
 
-**When a DFT or ML backend makes Ni–Al work**, this test is the one to invert: B2 NiAl Ef should land near the experimental
-value, and the pin becomes an acceptance test for that backend (planned milestone: DFT / ExternalPotential). Until then a
-failure of `eam_nial` means the EAM failure *changed*, and the message says which README paragraph, which page (this one) and
+The record's nine solid-solution and 21 Monte Carlo entries are not compared. The test does not compute them (that is the
+full search, which takes minutes), and the Monte Carlo entries depend on how the CLI was built. The record is from a
+`-march=native` build: g++ with `-O3 -march=native` reproduces it byte for byte (`results/PROVENANCE.md`). The default
+build, without that flag, gives the same references, the same prototype and solid-solution formation energies to the
+six digits of `report.json` and the same seven screen verdicts, whether g++ or clang++ compiles it, but its annealing
+takes other paths: 15 of the 21 Monte Carlo formation energies differ, nine of them by 0.08 to 2.2 meV/atom. MC-bcc
+NiAl₃, the deepest hull point, comes out at −11.2 instead of −10.4 meV/atom, and B2 NiAl at +0.0751 instead of +0.0746
+eV/atom above the hull. The full-search numbers on this page are the record's.
+
+A failure of `eam_nial` means that the EAM's Ni–Al numbers moved away from the pins, in either direction, or that the
+record's ordered prototypes no longer match the code. The message says which README paragraph, which page (this one) and
 which result files to update together.
 
 Both kinds of backend now give Ni–Al the right sign and size through `ExternalPotential` (README, "Ni–Al through the
