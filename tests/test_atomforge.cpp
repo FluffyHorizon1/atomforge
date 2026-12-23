@@ -598,7 +598,8 @@ static void test_json_helper_selfcheck() {
     CHECK(JsonParser::parse("\"\\u0041\\u00FC\\u20ac\\ufffd\"", j) && j.str == "A\xc3\xbc\xe2\x82\xac\xef\xbf\xbd", "\\u escapes must decode to UTF-8, got '%s'", j.str.c_str());
     CHECK(!JsonParser::parse("\"\\u12\"", j) && !JsonParser::parse("\"\\uzzzz\"", j) && !JsonParser::parse("\"\\u00g1\"", j) && !JsonParser::parse("\"\\u00", j),
           "malformed \\u escape accepted");
-    CHECK(!JsonParser::parse("\"a\tb\"", j) && !JsonParser::parse("\"a\\qb\"", j), "raw control character or unknown escape accepted");
+    CHECK(!JsonParser::parse("\"a\tb\"", j) && !JsonParser::parse("\"a\\qb\"", j) && !JsonParser::parse("\"\\U0041\"", j), "raw control character or unknown escape accepted");
+    CHECK(!JsonParser::parse("\"abc", j) && !JsonParser::parse("\"abc\\", j), "a string that the end of the input cuts off was accepted");
 }
 
 // What json_escape must give for bytes that need no ASCII escape, written a second time and differently: the lead
@@ -722,6 +723,18 @@ static void test_io_roundtrip() {
     CHECK(json_escape("plain") == "plain" && json_escape("a\"b") == "a\\\"b" && json_escape("c\\d") == "c\\\\d" && json_escape("") == "", "json_escape basic cases");
     CHECK(json_escape("a\nb\tc") == "a\\nb\\tc" && json_escape(std::string("x\x01y\x1f\0z", 6)) == "x\\u0001y\\u001f\\u0000z" &&
           json_escape("\xc3\x85 \x7f") == "\xc3\x85 \x7f", "json_escape: control characters, NUL included, as \\n, \\t or \\u00XX; UTF-8 and DEL unchanged");
+    // every ASCII byte: the 32 control characters as \n, \t or \u00XX, the quote and the backslash behind a backslash,
+    // and the other 94 as they are, the slash and DEL among them
+    {
+        int wrong = 0;
+        for (int ch = 0; ch < 0x80; ++ch) {
+            char u[8];
+            std::snprintf(u, sizeof u, "\\u%04x", unsigned(ch));
+            const std::string want = ch == '\n' ? "\\n" : ch == '\t' ? "\\t" : ch < 0x20 ? u : ch == '"' ? "\\\"" : ch == '\\' ? "\\\\" : std::string(1, char(ch));
+            wrong += json_escape(std::string(1, char(ch))) != want;
+        }
+        CHECK(wrong == 0, "json_escape is wrong for %d of the 128 ASCII bytes", wrong);
+    }
     // well-formed UTF-8 is unchanged: the first and the last sequence of each of the eight rows of RFC 3629's table
     // (U+0080 and U+07FF; U+0800 and U+0FFF; U+1000 and U+CFFF; U+D000 and U+D7FF; U+E000 and U+FFFF; U+10000 and
     // U+3FFFF; U+40000 and U+FFFFF; U+100000 and U+10FFFF), then some ordinary characters
@@ -739,12 +752,24 @@ static void test_io_roundtrip() {
         {"\xc0\xaf", "\\ufffd\\ufffd"}, {"\xc1\xbf", "\\ufffd\\ufffd"}, {"\xe0\x80\x80", "\\ufffd\\ufffd\\ufffd"}, {"\xe0\x9f\xbf", "\\ufffd\\ufffd\\ufffd"},
         {"\xf0\x80\x80\x80", "\\ufffd\\ufffd\\ufffd\\ufffd"}, {"\xf0\x8f\xbf\xbf", "\\ufffd\\ufffd\\ufffd\\ufffd"},
         {"\xed\xa0\x80", "\\ufffd\\ufffd\\ufffd"}, {"\xed\xbf\xbf", "\\ufffd\\ufffd\\ufffd"}, {"\xf4\x90\x80\x80", "\\ufffd\\ufffd\\ufffd\\ufffd"},
-        {"\xf5\x80\x80\x80", "\\ufffd\\ufffd\\ufffd\\ufffd"}, {"a\xff" "b", "a\\ufffdb"}, {"M\xfcller", "M\\ufffdller"}, {"\xc3\x85\xff\xc3\x85", "\xc3\x85\\ufffd\xc3\x85"},
-        // the character after a sequence that was cut short still gets its own escape
-        {"\xc3\"", "\\ufffd\\\""}, {"\xe2\x82\\", "\\ufffd\\ufffd\\\\"}, {"\xf0\x90\x80\n", "\\ufffd\\ufffd\\ufffd\\n"}};
+        {"\xf5\x80\x80\x80", "\\ufffd\\ufffd\\ufffd\\ufffd"}, {"a\xff" "b", "a\\ufffdb"}, {"M\xfcller", "M\\ufffdller"}, {"\xc3\x85\xff\xc3\x85", "\xc3\x85\\ufffd\xc3\x85"}};
     for (const auto& b : bad)
         CHECK(!mini_json::is_utf8(b.first) && json_escape(b.first) == b.second && mini_json::is_utf8(json_escape(b.first)),
               "json_escape of bytes that are not UTF-8 (0x%02x...) gave '%s', expected '%s'", static_cast<unsigned char>(b.first[0]), json_escape(b.first).c_str(), b.second);
+    // a character that cuts a sequence short still gets its own escape: a quote, a backslash, a newline, a tab and 0x01
+    // after one byte of two, one or two of three, and one, two or three of four
+    {
+        const std::pair<const char*, const char*> after[] = {{"\"", "\\\""}, {"\\", "\\\\"}, {"\n", "\\n"}, {"\t", "\\t"}, {"\x01", "\\u0001"}};
+        int tried = 0, wrong = 0;
+        for (const char* cut : {"\xc3", "\xe2", "\xe2\x82", "\xf0", "\xf0\x90", "\xf0\x90\x80"})
+            for (const auto& a : after) {
+                std::string want;
+                for (std::size_t k = 0; k < std::strlen(cut); ++k) want += "\\ufffd";
+                ++tried;
+                wrong += json_escape(std::string(cut) + a.first) != want + a.second;
+            }
+        CHECK(tried == 30 && wrong == 0, "json_escape: an escape after a sequence cut short is wrong in %d of %d cases", wrong, tried);
+    }
     // The same rule against a second implementation: every byte from 0x80 up in first place, alone and followed by
     // one, two or three more. The second byte comes from both sides of every edge of the second-byte ranges
     // (0x7f|0x80, 0x8f|0x90, 0x9f|0xa0, 0xbf|0xc0), or is a letter, a lead byte or 0xff. The third and the fourth come
@@ -865,6 +890,24 @@ static void test_io_roundtrip() {
         CHECK(c1.get("x")->t == Json::Num && c1.get("ef")->num == -0.09 && J.get("hull")->arr[0].get("ef")->t == Json::Num && c0.get("natoms")->num == 4 &&
               c0.get("screen")->get("phonons")->get("n_q")->t == Json::Num, "finite numbers and integers must stay numbers");
     }
+    // finite numbers are spelt as the stream spells a double at six significant digits, which is how they were spelt
+    // before detail::JsonNumber: exponents where the stream uses them, -0 and a subnormal value as numbers, and the
+    // stream's format unchanged for the numbers that follow
+    SearchResult F = R;
+    F.muA = -3.54321; F.muB = 1.5e-7; F.hull[1].x = 0.123456789; F.hull[1].ef = -0.0;
+    {
+        Candidate& c = F.candidates[0];
+        c.e_per_atom = 123456789.0; c.ef = std::numeric_limits<double>::denorm_min(); c.e_hull = 1e22; c.vol_per_atom = 12.3456789;
+        c.elastic.bulk_voigt = 1e-5; c.elastic.shear_voigt = 100000; c.elastic.eigen[0] = 1e6; c.thermal.T = 0.1 + 0.2;
+    }
+    write_report_json((dir / "numbers.json").string(), F);
+    const std::string ftext = slurp(dir / "numbers.json");
+    for (const char* want : {"\"mu\": -3.54321}, ", "\"mu\": 1.5e-07}},", "{\"x\": 0.123457, \"ef\": -0, \"id\": 1}",
+                             "\"x\": 0.25, \"e_per_atom\": 1.23457e+08, \"ef\": 4.94066e-324, \"e_hull\": 1e+22, \"vol_per_atom\": 12.3457, \"converged\": true",
+                             "\"bulk_GPa\": 1e-05, \"shear_GPa\": 100000, \"min_C_eig_GPa\": 1e+06, \"C11\": 190, \"C12\": 120, \"C44\": 70, \"md_T\": 0.3, \"md_rms_disp\": 0.2,"})
+        CHECK(ftext.find(want) != std::string::npos, "report.json must contain %s, but it is:\n%s", want, ftext.c_str());
+    CHECK(JsonParser::parse(ftext, J) && J.get("hull")->arr[1].get("ef")->t == Json::Num && J.get("candidates")->arr[0].get("ef")->t == Json::Num && J.get("candidates")->arr[0].get("ef")->num > 0,
+          "report.json with -0 and a subnormal number must be valid JSON with both as numbers");
     // empty result is still valid JSON
     SearchResult E; E.A = "Cu"; E.B = "Au";
     write_report_json((dir / "empty.json").string(), E);
