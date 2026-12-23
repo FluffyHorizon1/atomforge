@@ -224,7 +224,7 @@ def summary(cache):
               % (steps["k"] * 1e3, sigma, sigma / 2, steps["sigma"] * 1e3, steps["basis"] * 1e3))
         rows = "; ".join("%s at %d^3, %g Ha, to %s Ha" % (SHORT[b], k, s, " and ".join("%g" % c for c in higher))
                          for b, k, s, higher in CUTOFF_ROWS[compound])
-        print("#   cutoff, the largest change from %g Ha (%s): %.1f" % (CUT, rows, steps["cutoff"] * 1e3))
+        print("#   cutoff, the largest change from %g Ha (%s): %.2f" % (CUT, rows, steps["cutoff"] * 1e3))
         alt = (ef_zero(cache, compound, DZVP, 6, 0.005), ef_zero(cache, compound, TZV2P, 6, 0.005))
         if (kb, sb) != (6, 0.005) and None not in alt:
             print("#   for comparison, TZV2P - DZVP at 6^3, 0.005 Ha: %+.4f" % (alt[1] - alt[0]))
