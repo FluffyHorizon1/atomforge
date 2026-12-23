@@ -1,8 +1,8 @@
-# Date: 2026-12-23T17:33Z. Command: python3 quantum/nial_pyscf_convergence.py --table. atomforge commit e38900c.
-# Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.10GHz), Linux 6.18.44-fc-v5705.
+# Date: 2026-12-23T23:33Z. Command: python3 quantum/nial_pyscf_convergence.py --table. atomforge commit 0a2edea.
+# Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.30GHz), Linux 6.18.44-fc-v5705.
 # Formation energies of B2 NiAl (and L1_2 Ni3Al) with periodic DFT through quantum/worker.py pyscf:
 # PBE, GTH-PBE pseudopotentials (Ni q18, Al q3), Gaussian basis sets, Fermi smearing, multigrid SCF, symmetry-reduced k-mesh.
-# --table: every number below is read from results/NiAl_pyscf_convergence.json (118 SCFs); nothing is computed. pyscf 2.15.1, numpy 2.5.3, Python 3.13.18 here.
+# --table: every number below is read from results/NiAl_pyscf_convergence.json (121 SCFs); nothing is computed. pyscf 2.15.1, numpy 2.5.3, Python 3.13.18 here.
 # Cells: fcc Ni a = 3.524 (4-atom cubic, spin-polarised), fcc Al a = 4.050 (4-atom cubic), B2 NiAl a = 2.887 (2 atoms),
 # L1_2 Ni3Al a = 3.572 (4 atoms, spin-polarised); experimental lattice constants unless scanned.
 # Ef(F): from the Mermin free energies. Ef(s->0): from E0 = (E + F)/2, the usual zero-smearing estimate.
@@ -110,6 +110,13 @@ gth-dzvp-molopt-sr  10  0.0025    400   91      63^3 |    -0.4360    -0.4398 |  
 gth-dzvp-molopt-sr   8 0.00125    400   91      63^3 |    -0.4381    -0.4394 |   0.647   0.201 |     1148      222      711
 TZV2P-MOLOPT-SR-GTH  8  0.0025    400  148      63^3 |    -0.4123    -0.4163 |   0.652   0.186 |     1138      249      794
 
+## 9-ni3al-magnetic-basis  (Ni3Al)
+basis                k   sigma    cut  nao      mesh |      Ef(F)   Ef(s->0) |   m(Ni)  m(cmp) |    t(Ni)    t(Al)   t(cmp)
+                            Ha     Ha  cmp       cmp |    eV/atom    eV/atom |  muB/at  muB/at |        s        s        s
+gth-dzvp-molopt-sr   8  0.0025    400   91      63^3 |    -0.4347    -0.4386 |   0.647   0.186 |      988      254      713
+TZVP-MOLOPT-SR-GTH   8  0.0025    400  122      63^3 |    -0.4103    -0.4143 |   0.652   0.186 |     2530      359      837
+TZV2P-MOLOPT-SR-GTH  8  0.0025    400  148      63^3 |    -0.4123    -0.4163 |   0.652   0.186 |     1138      249      794
+
 ## 9-ni3al-magnetic-cutoff  (Ni3Al)
 basis                k   sigma    cut  nao      mesh |      Ef(F)   Ef(s->0) |   m(Ni)  m(cmp) |    t(Ni)    t(Al)   t(cmp)
                             Ha     Ha  cmp       cmp |    eV/atom    eV/atom |  muB/at  muB/at |        s        s        s
@@ -123,6 +130,6 @@ gth-dzvp-molopt-sr   6  0.0025   1200   91     107^3 |    -0.4287    -0.4317 |  
 #   k 8->10: 5.4, sigma 0.005->0.0025: 0.9, basis TZVP->TZV2P at 6^3, 0.005 Ha: 1.6
 #   cutoff, the largest change from 400 Ha (DZVP at 6^3, 0.005 Ha, to 800 and 1200 Ha; TZV2P at 6^3, 0.005 Ha, to 800 Ha): 0.08
 # L1_2 Ni3Al, sigma 0.0025 Ha: -0.4398 +0.0224 (TZV2P - DZVP at 8^3, 0.0025 Ha) = -0.4174 +- 0.0047
-#   k 8->10: 1.2, sigma 0.0025->0.00125: 0.7, basis TZVP->TZV2P at 6^3, 0.005 Ha: 1.9
+#   k 8->10: 1.2, sigma 0.0025->0.00125: 0.7, basis TZVP->TZV2P at 8^3, 0.0025 Ha: 2.0
 #   cutoff, the largest change from 400 Ha (DZVP at 6^3, 0.0025 Ha, to 800 and 1200 Ha): 0.80
 #   for comparison, TZV2P - DZVP at 6^3, 0.005 Ha: +0.0227

@@ -75,9 +75,10 @@ Ni₃Al set by hand (17:55 UTC), to move it to a detached process; and the 8×8�
 after it started (20:43 UTC), to run the ferromagnetic basis check of Ni₃Al first. A stopped SCF is lost; the finished
 ones are kept. Recomputing everything from scratch is `python3 quantum/nial_pyscf_convergence.py --cache new.json`.
 
-Eighteen SCFs were added later for the cutoff rows (sets `1-cutoff-basis` and `9-ni3al-magnetic-cutoff`, #39). They were
-run by the same script at later commits of the branch `scs-bot/nial-quantum`, with the cache in a scratch directory;
-the committed cache is the 100 entries above plus these eighteen, written in the script's own format.
+Twenty-one SCFs were added later: eighteen for the cutoff rows (sets `1-cutoff-basis` and `9-ni3al-magnetic-cutoff`,
+#39) and three for Ni₃Al's basis step (set `9-ni3al-magnetic-basis`, #26). They were run by the same script at later
+commits of the branch `scs-bot/nial-quantum`, with the cache in a scratch directory; the committed cache is the 100
+entries above plus these, written in the script's own format.
 
 - 2026-12-03, 13:03 to 15:02 UTC, commit 328883b, `--set 8-eos-ni3al`: an energy-volume scan of L1₂ Ni₃Al with its
   references (DZVP, 6×6×6, 0.0025 Ha). The set belongs to #26: the script had it at that commit and does not have it
@@ -94,12 +95,16 @@ the committed cache is the 100 entries above plus these eighteen, written in the
   `--set 9-ni3al-magnetic-cutoff` (three at 1200 Ha). Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.10GHz), Linux
   6.18.44-fc-v5705, pyscf 2.15.1, numpy 2.5.3, Python 3.13.18 (system Python, no virtualenv). No other SCF ran; file
   edits, git commands and reprints of the table ran alongside.
+- 2026-12-23, 17:29 to 18:31 UTC, commit 284fced, `--set 9-ni3al-magnetic-basis`: the three SCFs with TZVP (Ni, Al,
+  Ni₃Al); its DZVP and TZV2P rows were in the cache. Same host and versions. From 17:36 to 18:10 UTC a test script ran
+  on one thread at the lowest priority and slowed the fcc Ni SCF more than two-fold, so its 2530 s is not a measure of
+  its cost; the other two SCFs ran after it was stopped.
 
 The six SCFs at 400 Ha in `1-cutoff-basis` are among the first 100 (they are also rows of `4-kpoints-dzvp` and
 `6-basis`). In both cutoff tables the three cutoffs were therefore timed on different days and hosts, so their wall
 times do not compare the cost of the cutoffs: the 400 Ha row of Ni₃Al is slower than its 800 Ha row.
 
-The commits named for these eighteen SCFs are on the branch of pull request #71; they are in the history of `main`
+The commits named for these SCFs are on the branch of pull request #71; they are in the history of `main`
 only if that pull request is merged with a merge commit. `quantum/worker.py` and the script's `structures()`, `key()`,
 `run()` and `need()`, which every SCF goes through, are the same at all of them as on `main`.
 

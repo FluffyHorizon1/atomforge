@@ -283,8 +283,8 @@ phases (Ni₅Al₃, Ni₂Al₃, NiAl₃), so the hull says nothing about their c
 
 **PySCF** (`quantum/nial_pyscf_convergence.py`; tables and best estimates in `results/NiAl_pyscf_convergence.txt`, every
 SCF with its settings and wall time in `results/NiAl_pyscf_convergence.json`, how the cache was filled in
-`results/PROVENANCE.md`; PySCF 2.15.1, 4 threads, 2026-11-28, with eighteen SCFs for the cutoff rows added in December
-2026). This is periodic Kohn–Sham DFT: PBE, GTH-PBE
+`results/PROVENANCE.md`; PySCF 2.15.1, 4 threads, 2026-11-28, with 21 SCFs for the cutoff rows and for Ni₃Al's basis
+step added in December 2026). This is periodic Kohn–Sham DFT: PBE, GTH-PBE
 pseudopotentials (Ni with 18 valence electrons, Al with 3), MOLOPT Gaussian basis sets and Fermi smearing. Each
 formation energy comes from total energies at the experimental lattice constants: fcc Ni in its 4-atom cubic cell,
 spin-polarised; fcc Al in its 4-atom cubic cell; B2 NiAl; and L1₂ Ni₃Al in its 4-atom cubic cell, spin-polarised. Every
@@ -333,19 +333,19 @@ estimate therefore rests on the magnetic state, at 0.0025 Ha.
 |---|---|---|---|
 | k-mesh (DZVP, 0.0025 Ha, ferromagnetic) | 8³, 10³ | −0.4386, −0.4398 | 1.2 meV |
 | smearing σ (DZVP, 8×8×8) | 0.005 (no moment), 0.0025, 0.00125 Ha | −0.4341, −0.4386, −0.4394 | 0.7 meV |
-| basis (6×6×6, 0.005 Ha, no moment) | DZVP, TZVP, TZV2P | −0.4295, −0.4048, −0.4068 | 1.9 meV |
-| basis (8×8×8, 0.0025 Ha, ferromagnetic) | DZVP, TZV2P | −0.4386, −0.4163 | |
+| basis (8×8×8, 0.0025 Ha, ferromagnetic) | DZVP, TZVP, TZV2P | −0.4386, −0.4143, −0.4163 | 2.0 meV |
+| basis (6×6×6, 0.005 Ha, no moment) | DZVP, TZVP, TZV2P | −0.4295, −0.4048, −0.4068 | (1.9 meV; not in the ±) |
 | k-mesh (DZVP, 0.005 Ha, no moment) | 6³, 8³, 10³ | −0.4295, −0.4341, −0.4355 | |
 | density cutoff (DZVP, 6×6×6, 0.0025 Ha, ferromagnetic) | 400, 800, 1200 Ha | −0.4325, −0.4317, −0.4317 | 0.8 meV |
 
 The best estimate combines DZVP at 10×10×10 and 0.0025 Ha with the basis correction TZV2P − DZVP in the magnetic state
-at 8×8×8, +0.022 eV/atom. Without the moment, at 6×6×6 and 0.005 Ha, the correction is the same, +0.023; for B2 NiAl
-it was +0.008. TZVP was not run in the magnetic state, so the basis error term is the last basis step without the
-moment. Until its cutoff rows were run, Ni₃Al used the 0.1 meV of B2 NiAl. The cutoff term is now Ni₃Al's own, from
-DZVP alone (TZV2P was not run above 400 Ha for Ni₃Al), and about ten times that of B2 NiAl. From 400 to 800 Ha the
-total energy of fcc Ni falls by 0.8 meV/atom and that of B2 NiAl by 0.3, which cancels in Ef to less than 0.1 meV;
-that of Ni₃Al rises by 0.2, so its Ef moves by 0.8 meV. From 800 to 1200 Ha it moves by 0.02 meV more, so 800 Ha is
-converged and the 0.8 meV is the error of the 400 Ha used:
+at 8×8×8, +0.022 eV/atom. Without the moment, at 6×6×6 and 0.005 Ha, the correction is the same, +0.023; for B2 NiAl it
+was +0.008. The basis error term is the last basis step, TZVP to TZV2P, at the same settings as the correction: 2.0 meV;
+without the moment it is 1.9. Until its cutoff rows were run, Ni₃Al used the 0.1 meV of B2 NiAl. The cutoff term is now
+Ni₃Al's own, from DZVP alone (TZV2P was not run above 400 Ha for Ni₃Al), and about ten times that of B2 NiAl. From 400
+to 800 Ha the total energy of fcc Ni falls by 0.8 meV/atom and that of B2 NiAl by 0.3, which cancels in Ef to less than
+0.1 meV; that of Ni₃Al rises by 0.2, so its Ef moves by 0.8 meV. From 800 to 1200 Ha it moves by 0.02 meV more, so 800
+Ha is converged and the 0.8 meV is the error of the 400 Ha used:
 
 **L1₂ Ni₃Al, PBE with GTH pseudopotentials, ferromagnetic: Ef = −0.417 ± 0.005 eV/atom** at the experimental lattice
 constant; the ± is the sum of the four error terms in this table. The lattice constant of Ni₃Al was not scanned.
