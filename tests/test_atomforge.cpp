@@ -595,6 +595,24 @@ static void test_json_helper_selfcheck() {
     CHECK(!JsonParser::parse("{\"a\": 1,}", j), "trailing comma accepted");
     CHECK(!JsonParser::parse("{\"a\": \"un\"escaped\"}", j), "unescaped quote accepted");
     CHECK(!JsonParser::parse("{\"a\": 1} x", j), "trailing garbage accepted");
+    CHECK(JsonParser::parse("\"\\u0041\\u00FC\\u20ac\\ufffd\"", j) && j.str == "A\xc3\xbc\xe2\x82\xac\xef\xbf\xbd", "\\u escapes must decode to UTF-8, got '%s'", j.str.c_str());
+    CHECK(!JsonParser::parse("\"\\u12\"", j) && !JsonParser::parse("\"\\uzzzz\"", j) && !JsonParser::parse("\"\\u00g1\"", j) && !JsonParser::parse("\"\\u00", j),
+          "malformed \\u escape accepted");
+    CHECK(!JsonParser::parse("\"a\tb\"", j) && !JsonParser::parse("\"a\\qb\"", j), "raw control character or unknown escape accepted");
+}
+
+// What json_escape must give for bytes that need no ASCII escape, written a second time and differently: the lead
+// byte alone gives the length, and mini_json::is_utf8, which decodes the code point, says whether those bytes are one
+// well-formed sequence. json_escape instead tests each byte against the ranges of RFC 3629.
+static std::string escape_by_decoding(const std::string& s) {
+    std::string o;
+    for (std::size_t i = 0; i < s.size();) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        const std::size_t len = c < 0x80 ? 1 : c < 0xC0 ? 0 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+        if (len && i + len <= s.size() && mini_json::is_utf8(s.substr(i, len))) { o.append(s, i, len); i += len; }
+        else { o += "\\ufffd"; ++i; }
+    }
+    return o;
 }
 
 static void test_structure_misc() {
@@ -702,21 +720,58 @@ static void test_io_roundtrip() {
 
     // --- json_escape
     CHECK(json_escape("plain") == "plain" && json_escape("a\"b") == "a\\\"b" && json_escape("c\\d") == "c\\\\d" && json_escape("") == "", "json_escape basic cases");
-    CHECK(json_escape("a\nb\tc") == "a\\nb\\tc" && json_escape(std::string("x\x01y\x1f", 4)) == "x\\u0001y\\u001f" &&
-          json_escape("\xc3\x85 \x7f") == "\xc3\x85 \x7f", "json_escape: control characters as \\n, \\t or \\u00XX; UTF-8 and DEL unchanged");
-    // well-formed UTF-8 is unchanged, at every length and at the edges of each range (U+07FF, U+0800, U+D7FF, U+E000, U+FFFF, U+10000, U+10FFFF)
-    for (const char* ok : {"\xc3\x85", "\xe2\x82\xac", "\xf0\x9f\x98\x80", "\xdf\xbf", "\xe0\xa0\x80", "\xed\x9f\xbf", "\xee\x80\x80", "\xef\xbf\xbf",
-                           "\xf0\x90\x80\x80", "\xf4\x8f\xbf\xbf", "a\xc3\x85" "b\xe2\x82\xac" "c"})
+    CHECK(json_escape("a\nb\tc") == "a\\nb\\tc" && json_escape(std::string("x\x01y\x1f\0z", 6)) == "x\\u0001y\\u001f\\u0000z" &&
+          json_escape("\xc3\x85 \x7f") == "\xc3\x85 \x7f", "json_escape: control characters, NUL included, as \\n, \\t or \\u00XX; UTF-8 and DEL unchanged");
+    // well-formed UTF-8 is unchanged: the first and the last sequence of each of the eight rows of RFC 3629's table
+    // (U+0080 and U+07FF; U+0800 and U+0FFF; U+1000 and U+CFFF; U+D000 and U+D7FF; U+E000 and U+FFFF; U+10000 and
+    // U+3FFFF; U+40000 and U+FFFFF; U+100000 and U+10FFFF), then some ordinary characters
+    for (const char* ok : {"\xc2\x80", "\xdf\xbf", "\xe0\xa0\x80", "\xe0\xbf\xbf", "\xe1\x80\x80", "\xec\xbf\xbf", "\xed\x80\x80", "\xed\x9f\xbf",
+                           "\xee\x80\x80", "\xef\xbf\xbf", "\xf0\x90\x80\x80", "\xf0\xbf\xbf\xbf", "\xf1\x80\x80\x80", "\xf3\xbf\xbf\xbf", "\xf4\x80\x80\x80", "\xf4\x8f\xbf\xbf",
+                           "\xc3\x85", "\xe2\x82\xac", "\xf0\x9f\x98\x80", "a\xc3\x85" "b\xe2\x82\xac" "c"})
         CHECK(json_escape(ok) == ok && mini_json::is_utf8(ok), "json_escape changed well-formed UTF-8 (%zu bytes starting 0x%02x)", std::strlen(ok), static_cast<unsigned char>(ok[0]));
     // every byte that is not part of a well-formed sequence becomes \ufffd: a byte that is no lead byte, a stray
-    // continuation, a truncated sequence, an overlong form, a surrogate, and anything above U+10FFFF
+    // continuation, a sequence cut short (at the end of the input or by another character), an overlong form, a
+    // surrogate, and anything above U+10FFFF. The list has the nearest neighbour of each well-formed edge above that
+    // has one: the last overlong form of each length, the first and the last surrogate, and U+110000.
     const std::pair<const char*, const char*> bad[] = {
-        {"\xff", "\\ufffd"}, {"\x80", "\\ufffd"}, {"\xc3", "\\ufffd"}, {"\xc3(", "\\ufffd("}, {"\xe2\x82", "\\ufffd\\ufffd"}, {"\xc0\xaf", "\\ufffd\\ufffd"},
-        {"\xe0\x80\x80", "\\ufffd\\ufffd\\ufffd"}, {"\xed\xa0\x80", "\\ufffd\\ufffd\\ufffd"}, {"\xf4\x90\x80\x80", "\\ufffd\\ufffd\\ufffd\\ufffd"},
-        {"\xf5\x80\x80\x80", "\\ufffd\\ufffd\\ufffd\\ufffd"}, {"a\xff" "b", "a\\ufffdb"}, {"M\xfcller", "M\\ufffdller"}, {"\xc3\x85\xff\xc3\x85", "\xc3\x85\\ufffd\xc3\x85"}};
+        {"\xff", "\\ufffd"}, {"\x80", "\\ufffd"}, {"\xc3", "\\ufffd"}, {"\xc3(", "\\ufffd("}, {"\xe2\x82", "\\ufffd\\ufffd"}, {"\xe1\x80" "A", "\\ufffd\\ufffdA"},
+        {"\xf0\x90\x80", "\\ufffd\\ufffd\\ufffd"}, {"\xf1\x80" "AB", "\\ufffd\\ufffdAB"}, {"\xf4\x80\x80" "A", "\\ufffd\\ufffd\\ufffdA"},
+        {"\xc0\xaf", "\\ufffd\\ufffd"}, {"\xc1\xbf", "\\ufffd\\ufffd"}, {"\xe0\x80\x80", "\\ufffd\\ufffd\\ufffd"}, {"\xe0\x9f\xbf", "\\ufffd\\ufffd\\ufffd"},
+        {"\xf0\x80\x80\x80", "\\ufffd\\ufffd\\ufffd\\ufffd"}, {"\xf0\x8f\xbf\xbf", "\\ufffd\\ufffd\\ufffd\\ufffd"},
+        {"\xed\xa0\x80", "\\ufffd\\ufffd\\ufffd"}, {"\xed\xbf\xbf", "\\ufffd\\ufffd\\ufffd"}, {"\xf4\x90\x80\x80", "\\ufffd\\ufffd\\ufffd\\ufffd"},
+        {"\xf5\x80\x80\x80", "\\ufffd\\ufffd\\ufffd\\ufffd"}, {"a\xff" "b", "a\\ufffdb"}, {"M\xfcller", "M\\ufffdller"}, {"\xc3\x85\xff\xc3\x85", "\xc3\x85\\ufffd\xc3\x85"},
+        // the character after a sequence that was cut short still gets its own escape
+        {"\xc3\"", "\\ufffd\\\""}, {"\xe2\x82\\", "\\ufffd\\ufffd\\\\"}, {"\xf0\x90\x80\n", "\\ufffd\\ufffd\\ufffd\\n"}};
     for (const auto& b : bad)
         CHECK(!mini_json::is_utf8(b.first) && json_escape(b.first) == b.second && mini_json::is_utf8(json_escape(b.first)),
               "json_escape of bytes that are not UTF-8 (0x%02x...) gave '%s', expected '%s'", static_cast<unsigned char>(b.first[0]), json_escape(b.first).c_str(), b.second);
+    // The same rule against a second implementation: every byte from 0x80 up in first place, alone and followed by
+    // one, two or three more. The second byte comes from both sides of every edge of the second-byte ranges
+    // (0x7f|0x80, 0x8f|0x90, 0x9f|0xa0, 0xbf|0xc0), or is a letter, a lead byte or 0xff. The third and the fourth come
+    // from both sides of the continuation range, or are a letter.
+    {
+        const unsigned char second[] = {0x41, 0x7f, 0x80, 0x8f, 0x90, 0x9f, 0xa0, 0xbf, 0xc0, 0xc3, 0xe1, 0xff}, later[] = {0x41, 0x7f, 0x80, 0xbf, 0xc0};
+        long swept = 0, wrong = 0;
+        std::string first_wrong;
+        auto sweep = [&](const std::string& s) {
+            const std::string got = json_escape(s);
+            ++swept;
+            if (got == escape_by_decoding(s) && mini_json::is_utf8(got)) return;
+            if (!wrong++) for (unsigned char ch : s) { char h[4]; std::snprintf(h, sizeof h, "%02x ", ch); first_wrong += h; }
+        };
+        for (int b0 = 0x80; b0 <= 0xff; ++b0) {
+            std::string s(1, char(b0));
+            sweep(s);
+            for (unsigned char b1 : second) {
+                s.resize(1); s += char(b1); sweep(s);
+                for (unsigned char b2 : later) {
+                    s.resize(2); s += char(b2); sweep(s);
+                    for (unsigned char b3 : later) { s.resize(3); s += char(b3); sweep(s); }
+                }
+            }
+        }
+        CHECK(swept == 128 * (1 + 12 + 12 * 5 + 12 * 5 * 5) && wrong == 0, "json_escape differs from the decoding rule on %ld of %ld byte strings, the first is %s", wrong, swept, first_wrong.c_str());
+    }
 
     // --- report.json from a synthetic result with awkward labels
     SearchResult R;
