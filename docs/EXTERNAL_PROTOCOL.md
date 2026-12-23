@@ -51,8 +51,12 @@ PySCF, GPAW, Quantum ESPRESSO or a machine-learned potential, or a compiled prog
 <- {"protocol":1,"name":"pyscf(PBE/gth-szv/gth-pbe,k=2,2,2,sigma=0.01Ha)","cutoff":0,"masses":[63.546,196.97]}
 ```
 
-`protocol` is required and must equal 1. `name` (string), `cutoff` (Å, informational; 0 if none) and `masses` (amu, one per
-element, used by molecular dynamics) are optional. Without `masses`, atomforge uses the Zhou04 table for elements it knows,
+`protocol` is required and must equal 1. `name` (string), `cutoff` (Å; 0 if none) and `masses` (amu, one per element) are
+optional. Energies depend on neither `cutoff` nor `masses`, but the phonon code (`include/atomforge/phonons.hpp`) uses
+both: `cutoff` sets the default size of its supercell (faces at least twice the cutoff apart, or 10 Å for a worker that
+reports none) and the smallest face distance at which the stability check counts, and `masses` enter the dynamical
+matrix. Molecular dynamics (`include/atomforge/analysis.hpp`) uses `masses` as well.
+Without `masses`, atomforge uses the Zhou04 table for elements it knows,
 or `ExternalOptions::masses`. A worker that cannot serve the elements replies `{"protocol":1,"error":"..."}`.
 
 ### Evaluate
