@@ -302,7 +302,7 @@ unrounded energies of the record.
 |---|---|---|---|
 | density cutoff (SZV, 2×2×2) | 200, 400, 800 Ha, PySCF's default | −1.6417, −1.6236, −1.6235, −1.6235 | (0.11 meV from 400 to 800 Ha; a first check, not in the ±) |
 | density cutoff (DZVP, 6×6×6) | 400, 800, 1200 Ha | −0.6184, −0.6184, −0.6184 | 0.08 meV, the largest change from 400 Ha in these two rows |
-| density cutoff (TZV2P, 6×6×6) | 400, 800 Ha | −0.6102, −0.6102 | (0.08 meV) |
+| density cutoff (TZV2P, 6×6×6) | 400, 800 Ha | −0.6102, −0.6102 | (0.08 meV; counted once, in the row above) |
 | smearing σ (DZVP, 8×8×8) | 0.005, 0.0025 Ha | −0.6410, −0.6402 | 0.9 meV |
 | k-mesh (DZVP) | 2³, 4³, 6³, 8³, 10³ | −0.9599, −0.6745, −0.6184, −0.6410, −0.6465 | 5.4 meV |
 | basis (6×6×6) | SZV, DZVP, TZVP, TZV2P | −1.0367, −0.6184, −0.6087, −0.6102 | 1.6 meV |
@@ -314,10 +314,10 @@ at 6×6×6, +0.008 eV/atom (TZVP − DZVP is +0.010 eV/atom at 4³, 6³ and 8³ 
 
 **B2 NiAl, PBE with GTH pseudopotentials: Ef = −0.638 ± 0.008 eV/atom** at the experimental lattice constants. The ± is
 the sum of four error terms from the table: for the cutoff, the largest change from 400 Ha to a higher cutoff with DZVP
-and with TZV2P, the two basis sets of the estimate (from 800 to 1200 Ha Ef changes by less than 0.01 meV); for the
-smearing, the change from the value used (0.005 Ha) to the next; for the k-mesh and the basis, the change at the last
-step. It measures numerical convergence within this functional, these pseudopotentials and this family of basis sets,
-not their accuracy.
+and with TZV2P, the two basis sets of the estimate (with DZVP, from 800 to 1200 Ha Ef changes by less than 0.01 meV);
+for the smearing, the change from the value used (0.005 Ha) to the next; for the k-mesh and the basis, the change at
+the last step. It measures numerical convergence within this functional, these pseudopotentials and this family of
+basis sets, not their accuracy.
 
 Relaxed: energy–volume scans (DZVP, five lattice constants from −2% to +2%, third-order Birch–Murnaghan fits) give at
 8×8×8 a = 3.535 Å for Ni (B = 192 GPa), 4.038 Å for Al (78 GPa) and 2.894 Å for B2 NiAl (155 GPa); at 6×6×6 they gave
@@ -341,10 +341,11 @@ estimate therefore rests on the magnetic state, at 0.0025 Ha.
 The best estimate combines DZVP at 10×10×10 and 0.0025 Ha with the basis correction TZV2P − DZVP in the magnetic state
 at 8×8×8, +0.022 eV/atom. Without the moment, at 6×6×6 and 0.005 Ha, the correction is the same, +0.023; for B2 NiAl
 it was +0.008. TZVP was not run in the magnetic state, so the basis error term is the last basis step without the
-moment. The cutoff term is Ni₃Al's own, and about ten times that of B2 NiAl. From 400 to 800 Ha the total energy of fcc
-Ni falls by 0.8 meV/atom and that of B2 NiAl by 0.3, which cancels in Ef to less than 0.1 meV; that of Ni₃Al rises by
-0.2, so its Ef moves by 0.8 meV. From 800 to 1200 Ha it moves by 0.02 meV more, so 800 Ha is converged and the 0.8 meV
-is the error of the 400 Ha used. Until these rows were run, Ni₃Al used the 0.1 meV of B2 NiAl:
+moment. Until its cutoff rows were run, Ni₃Al used the 0.1 meV of B2 NiAl. The cutoff term is now Ni₃Al's own, from
+DZVP alone (TZV2P was not run above 400 Ha for Ni₃Al), and about ten times that of B2 NiAl. From 400 to 800 Ha the
+total energy of fcc Ni falls by 0.8 meV/atom and that of B2 NiAl by 0.3, which cancels in Ef to less than 0.1 meV;
+that of Ni₃Al rises by 0.2, so its Ef moves by 0.8 meV. From 800 to 1200 Ha it moves by 0.02 meV more, so 800 Ha is
+converged and the 0.8 meV is the error of the 400 Ha used:
 
 **L1₂ Ni₃Al, PBE with GTH pseudopotentials, ferromagnetic: Ef = −0.417 ± 0.005 eV/atom** at the experimental lattice
 constant; the ± is the sum of the four error terms in this table. The lattice constant of Ni₃Al was not scanned.

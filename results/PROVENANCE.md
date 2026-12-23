@@ -67,7 +67,8 @@ the SCF cycles and the wall time. It was filled by successive invocations of
 python3 quantum/nial_pyscf_convergence.py [--cache results/NiAl_pyscf_convergence.json] --set NAME [--set NAME ...]
 ```
 
-The first 100 SCFs were made on 2026-11-28 from 11:36 UTC on, at commits f81c45a to 463decd.
+The first 100 SCFs were made on 2026-11-28 from 11:36 UTC on, at commits f81c45a to 463decd; the last finished before
+22:36 UTC, the date of the reprint at commit e22607c that was the record until the cutoff rows were added.
 The set names changed between those versions; the SCF code path is `worker.PySCF.scf` throughout. Three runs were
 stopped and resumed from the cache: one by the two-hour limit on the session's background jobs (14:05 UTC); the L1₂
 Ni₃Al set by hand (17:55 UTC), to move it to a detached process; and the 8×8×8 energy-volume scan by hand 1.5 minutes
@@ -79,20 +80,28 @@ run by the same script at later commits of the branch `scs-bot/nial-quantum`, wi
 the committed cache is the 100 entries above plus these eighteen, written in the script's own format.
 
 - 2026-12-03, 13:03 to 15:02 UTC, commit 328883b, `--set 8-eos-ni3al`: an energy-volume scan of L1₂ Ni₃Al with its
-  references (DZVP, 6×6×6, 0.0025 Ha), a set that is not in the script at this commit and belongs to #26. Its three
-  SCFs at the experimental lattice constants (Ni, Al, Ni₃Al) are the 400 Ha row of `9-ni3al-magnetic-cutoff`; the rest
-  of the scan is not in the committed cache. Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.10GHz), Linux
+  references (DZVP, 6×6×6, 0.0025 Ha). The set belongs to #26: the script had it at that commit and does not have it
+  at the commit that added these rows. Its three SCFs at the experimental lattice constants (Ni, Al, Ni₃Al) are the
+  400 Ha row of `9-ni3al-magnetic-cutoff`; the rest of the scan is not in the committed cache. Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.10GHz), Linux
   6.18.44-fc-v1157, pyscf 2.15.1, numpy 2.5.5, Python 3.13.18. A review of the repository by several agents ran on the
   same machine at the time (reading files, fetching sources, short commands), so these three wall times are upper
   bounds.
 - 2026-12-17, 18:55 to 19:43 UTC, commit 1b9f0ae, `--set 1-cutoff-basis` (six SCFs at 800 Ha) and then
   `--set 9-ni3al-magnetic-cutoff` (three at 800 Ha). Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.30GHz), Linux
-  6.18.44-fc-v2771, pyscf 2.15.1, numpy 2.5.3, Python 3.13.18. Nothing else computed; agents reading files and doing
-  arithmetic ran alongside.
-- 2026-12-23, 16:03 to 16:58 UTC, commit 284fced, `--set 1-cutoff-basis` (three SCFs at 1200 Ha) and then
+  6.18.44-fc-v2771, pyscf 2.15.1, numpy 2.5.3, Python 3.13.18 (system Python, no virtualenv). No other SCF ran. Two
+  reprints of the table (19:04 and 19:19 UTC) ran alongside, and so did agents reading files and doing arithmetic.
+- 2026-12-23, 16:03 to 16:57 UTC, commit 284fced, `--set 1-cutoff-basis` (three SCFs at 1200 Ha) and then
   `--set 9-ni3al-magnetic-cutoff` (three at 1200 Ha). Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.10GHz), Linux
-  6.18.44-fc-v5705, pyscf 2.15.1, numpy 2.5.3, Python 3.13.18. Nothing else computed; file edits, git commands and
-  reprints of the table ran alongside.
+  6.18.44-fc-v5705, pyscf 2.15.1, numpy 2.5.3, Python 3.13.18 (system Python, no virtualenv). No other SCF ran; file
+  edits, git commands and reprints of the table ran alongside.
+
+The six SCFs at 400 Ha in `1-cutoff-basis` are among the first 100 (they are also rows of `4-kpoints-dzvp` and
+`6-basis`). In both cutoff tables the three cutoffs were therefore timed on different days and hosts, so their wall
+times do not compare the cost of the cutoffs: the 400 Ha row of Ni₃Al is slower than its 800 Ha row.
+
+The commits named for these eighteen SCFs are on the branch of pull request #71; they are in the history of `main`
+only if that pull request is merged with a merge commit. `quantum/worker.py` and the script's `structures()`, `key()`,
+`run()` and `need()`, which every SCF goes through, are the same at all of them as on `main`.
 
 The date, command, commit and host in the first two lines of the `.txt` are those of the last reprint with `--table`,
 not of the SCFs; a reprint computes nothing.

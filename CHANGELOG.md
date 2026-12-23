@@ -3,8 +3,9 @@
 ## [Unreleased]
 
 ### Changed
-- Ni–Al DFT (PySCF): the density-cutoff term of both error bars now comes from the compound's own rows with the basis
-  sets of the estimate (#39). For B2 NiAl, 400 → 800 Ha moves the formation energy by 0.07 meV/atom with DZVP and 0.08
+- Ni–Al DFT (PySCF): the density-cutoff term of each error bar now comes from the compound's own cutoff rows (#39):
+  with DZVP and TZV2P, the basis sets of the estimate, for B2 NiAl, and with DZVP only for L1₂ Ni₃Al. For B2 NiAl,
+  400 → 800 Ha moves the formation energy by 0.07 meV/atom with DZVP and 0.08
   with TZV2P at 6×6×6 (new set `1-cutoff-basis`); the only row until now, SZV at 2×2×2, gave 0.11. L1₂ Ni₃Al has its
   own row (DZVP, 6×6×6, 0.0025 Ha, ferromagnetic; new set `9-ni3al-magnetic-cutoff`): 0.8 meV/atom, where it had
   borrowed 0.1 from B2 NiAl, so its error bar grows from 0.004 to 0.005 eV/atom. Neither best estimate moves. A third
@@ -60,8 +61,8 @@
   relaxed with elastic constants and phonons for two models, and a reduced `search Ni Al` with its hull. Periodic DFT
   with PySCF (`quantum/nial_pyscf_convergence.py`, `results/NiAl_pyscf_convergence.txt` and `.json`): convergence
   studies of the formation energies of B2 NiAl (cutoff, smearing, k-points, basis: −0.638 ± 0.008 eV/atom) and of
-  ferromagnetic L1₂ Ni₃Al (k-points, smearing, basis; −0.417 ± 0.005 eV/atom since its own cutoff rows, #39), whose
-  best estimates and error bars
+  ferromagnetic L1₂ Ni₃Al (k-points, smearing, basis; −0.417 ± 0.005 eV/atom since its own cutoff rows were run,
+  #39), whose best estimates and error bars
   the script prints, and energy–volume scans at 6×6×6 and 8×8×8 for the relaxed lattice constants of Ni, Al and NiAl. The cost of one full bridge evaluation (`quantum/run_nial_pyscf_bridge_cost.sh`,
   `results/NiAl_pyscf_bridge_cost.txt`), and recorded checks of `--multigrid` and of odd electron counts
   (`quantum/check_pyscf_multigrid.py`, `quantum/check_pyscf_odd_electrons.py`). Every record is the unedited output of

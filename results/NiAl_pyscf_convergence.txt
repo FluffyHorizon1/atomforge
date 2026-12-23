@@ -1,4 +1,4 @@
-# Date: 2026-12-23T16:58Z. Command: python3 quantum/nial_pyscf_convergence.py --table. atomforge commit 300b340.
+# Date: 2026-12-23T17:33Z. Command: python3 quantum/nial_pyscf_convergence.py --table. atomforge commit e38900c.
 # Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.10GHz), Linux 6.18.44-fc-v5705.
 # Formation energies of B2 NiAl (and L1_2 Ni3Al) with periodic DFT through quantum/worker.py pyscf:
 # PBE, GTH-PBE pseudopotentials (Ni q18, Al q3), Gaussian basis sets, Fermi smearing, multigrid SCF, symmetry-reduced k-mesh.
@@ -121,8 +121,8 @@ gth-dzvp-molopt-sr   6  0.0025   1200   91     107^3 |    -0.4287    -0.4317 |  
 ## bar is the sum of the steps listed (meV per atom).
 # B2 NiAl, sigma 0.005 Ha: -0.6465 +0.0082 (TZV2P - DZVP at 6^3, 0.005 Ha) = -0.6383 +- 0.0080
 #   k 8->10: 5.4, sigma 0.005->0.0025: 0.9, basis TZVP->TZV2P at 6^3, 0.005 Ha: 1.6
-#   cutoff, the largest change from 400 Ha (DZVP at 6^3, 0.005 Ha, to 800 and 1200 Ha; TZV2P at 6^3, 0.005 Ha, to 800 Ha): 0.1
+#   cutoff, the largest change from 400 Ha (DZVP at 6^3, 0.005 Ha, to 800 and 1200 Ha; TZV2P at 6^3, 0.005 Ha, to 800 Ha): 0.08
 # L1_2 Ni3Al, sigma 0.0025 Ha: -0.4398 +0.0224 (TZV2P - DZVP at 8^3, 0.0025 Ha) = -0.4174 +- 0.0047
 #   k 8->10: 1.2, sigma 0.0025->0.00125: 0.7, basis TZVP->TZV2P at 6^3, 0.005 Ha: 1.9
-#   cutoff, the largest change from 400 Ha (DZVP at 6^3, 0.0025 Ha, to 800 and 1200 Ha): 0.8
+#   cutoff, the largest change from 400 Ha (DZVP at 6^3, 0.0025 Ha, to 800 and 1200 Ha): 0.80
 #   for comparison, TZV2P - DZVP at 6^3, 0.005 Ha: +0.0227
