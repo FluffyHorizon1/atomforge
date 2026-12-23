@@ -94,17 +94,17 @@ def best_estimates(cache):
 
     Best estimate: DZVP at 10x10x10 plus (TZV2P - DZVP). The bar is the sum of the
     k-mesh step 8 -> 10, the smearing step down by half at 8x8x8, the basis step
-    TZVP -> TZV2P at 6x6x6 and 0.005 Ha, and the cutoff term: the largest change of Ef
-    from 400 Ha to a higher cutoff in the compound's own cutoff rows. This is the
-    arithmetic in quantum/nial_pyscf_convergence.py, written out again so the check
-    does not call it.
+    TZVP -> TZV2P at the settings of the correction (6x6x6 and 0.005 Ha for B2 NiAl,
+    8x8x8 and 0.0025 Ha for Ni3Al), and the cutoff term: the largest change of Ef from
+    400 Ha to a higher cutoff in the compound's own cutoff rows. This is the arithmetic
+    in quantum/nial_pyscf_convergence.py, written out again so the check does not call it.
     """
     found = []
     for compound, (sigma, kb, sb) in BEST.items():
         terms = {
             "k": (ef_zero(cache, compound, DZVP, 8, sigma), ef_zero(cache, compound, DZVP, 10, sigma)),
             "sigma": (ef_zero(cache, compound, DZVP, 8, sigma), ef_zero(cache, compound, DZVP, 8, sigma / 2)),
-            "basis": (ef_zero(cache, compound, TZVP, 6, 0.005), ef_zero(cache, compound, TZV2P, 6, 0.005)),
+            "basis": (ef_zero(cache, compound, TZVP, kb, sb), ef_zero(cache, compound, TZV2P, kb, sb)),
         }
         for basis, k, s, higher in CUTOFF_ROWS[compound]:
             for cut in higher:
