@@ -74,9 +74,9 @@ Ni₃Al set by hand (17:55 UTC), to move it to a detached process; and the 8×8�
 after it started (20:43 UTC), to run the ferromagnetic basis check of Ni₃Al first. A stopped SCF is lost; the finished
 ones are kept. Recomputing everything from scratch is `python3 quantum/nial_pyscf_convergence.py --cache new.json`.
 
-Twelve SCFs were added later for the cutoff rows (sets `1-cutoff-basis` and `9-ni3al-magnetic-cutoff`, #39). They were
+Eighteen SCFs were added later for the cutoff rows (sets `1-cutoff-basis` and `9-ni3al-magnetic-cutoff`, #39). They were
 run by the same script at later commits of the branch `scs-bot/nial-quantum`, with the cache in a scratch directory;
-the committed cache is the 100 entries above plus these twelve, written in the script's own format.
+the committed cache is the 100 entries above plus these eighteen, written in the script's own format.
 
 - 2026-12-03, 13:03 to 15:02 UTC, commit 328883b, `--set 8-eos-ni3al`: an energy-volume scan of L1₂ Ni₃Al with its
   references (DZVP, 6×6×6, 0.0025 Ha), a set that is not in the script at this commit and belongs to #26. Its three
@@ -89,6 +89,10 @@ the committed cache is the 100 entries above plus these twelve, written in the s
   `--set 9-ni3al-magnetic-cutoff` (three at 800 Ha). Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.30GHz), Linux
   6.18.44-fc-v2771, pyscf 2.15.1, numpy 2.5.3, Python 3.13.18. Nothing else computed; agents reading files and doing
   arithmetic ran alongside.
+- 2026-12-23, 16:03 to 16:58 UTC, commit 284fced, `--set 1-cutoff-basis` (three SCFs at 1200 Ha) and then
+  `--set 9-ni3al-magnetic-cutoff` (three at 1200 Ha). Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.10GHz), Linux
+  6.18.44-fc-v5705, pyscf 2.15.1, numpy 2.5.3, Python 3.13.18. Nothing else computed; file edits, git commands and
+  reprints of the table ran alongside.
 
 The date, command, commit and host in the first two lines of the `.txt` are those of the last reprint with `--table`,
 not of the SCFs; a reprint computes nothing.
