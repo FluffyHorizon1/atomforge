@@ -70,8 +70,8 @@ SZV, DZVP, TZVP, TZV2P = "gth-szv-molopt-sr", "gth-dzvp-molopt-sr", "TZVP-MOLOPT
 CUT = 400.0     # Hartree; the cutoff sets (1-cutoff, 1-cutoff-basis, 9-ni3al-magnetic-cutoff) measure the error of this choice
 BASE = (DZVP, 4, 0.005, CUT)
 # The cutoff rows behind the cutoff term of each error bar: (basis, k, sigma, the cutoffs above CUT that were run).
-CUTOFF_ROWS = {"NiAl": [(DZVP, 6, 0.005, (800.0,)), (TZV2P, 6, 0.005, (800.0,))],
-               "Ni3Al": [(DZVP, 6, 0.0025, (800.0,))]}
+CUTOFF_ROWS = {"NiAl": [(DZVP, 6, 0.005, (800.0, 1200.0)), (TZV2P, 6, 0.005, (800.0,))],
+               "Ni3Al": [(DZVP, 6, 0.0025, (800.0, 1200.0))]}
 SETS = {
     "1-cutoff": [(SZV, 2, 0.005, c) for c in (200.0, 400.0, 800.0, None)],
     "1-cutoff-basis": [(b, k, s, c) for b, k, s, higher in CUTOFF_ROWS["NiAl"] for c in (CUT,) + higher],

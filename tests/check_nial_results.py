@@ -44,8 +44,8 @@ POLARISED = {"Ni": True, "Al": False, "NiAl": False, "Ni3Al": True}
 BEST = {"NiAl": (0.005, 6, 0.005), "Ni3Al": (0.0025, 8, 0.0025)}
 # The cutoff rows of each compound: basis, k, sigma, and the cutoffs above 400 Ha that were run.
 CUTOFF_ROWS = {
-    "NiAl": ((DZVP, 6, 0.005, (800.0,)), (TZV2P, 6, 0.005, (800.0,))),
-    "Ni3Al": ((DZVP, 6, 0.0025, (800.0,)),),
+    "NiAl": ((DZVP, 6, 0.005, (800.0, 1200.0)), (TZV2P, 6, 0.005, (800.0,))),
+    "Ni3Al": ((DZVP, 6, 0.0025, (800.0, 1200.0)),),
 }
 PHASE = {"NiAl": "B2 NiAl", "Ni3Al": "L1_2 Ni3Al"}
 
