@@ -13,6 +13,13 @@
   superseded runs except on `main` (#62).
 
 ### Fixed
+- `report.json` and the materials sidecar: a name that is not UTF-8, for example from a worker that names itself in
+  Latin-1, was copied into both files byte for byte, so neither was UTF-8 and JSON parsers refused them. Each byte that
+  is not part of a well-formed UTF-8 sequence is now written as `\ufffd`, the replacement character. Both writers use
+  one escaping function, `json_escape`. Output for names that are UTF-8 is unchanged byte for byte (follow-up to #69).
+- `report.json`: a non-finite number was written as `inf` or `nan`, which JSON does not have: `search Cu Au --T inf`
+  gave `"md_T": inf, "md_rms_disp": -nan`. Such a number is now `null`, as it already was in the sidecar. Finite
+  numbers are written as before.
 - Materials sidecar: a search through another potential (`--potential lj` or `external:...`) was still described as
   EAM. `atomforge_computed.fidelity` was `classical-eam`, the caveat began "Classical EAM results, not DFT", and the
   placeholders' `reason` named an analytic EAM potential. All three now follow the potential: `classical-lj`,

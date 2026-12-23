@@ -108,4 +108,24 @@ private:
 
 inline Value parse(const std::string& text) { return Parser(text).parse(); }
 
+// Whether a byte string is well-formed UTF-8 (RFC 3629). It decodes each sequence to its code point and checks that
+// against the shortest form, the surrogates and U+10FFFF: on purpose not the byte-range table that json_escape uses.
+inline bool is_utf8(const std::string& t) {
+    static const unsigned long least[] = {0, 0, 0x80, 0x800, 0x10000};
+    for (std::size_t i = 0; i < t.size();) {
+        const unsigned char c = static_cast<unsigned char>(t[i]);
+        const std::size_t len = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xE ? 3 : (c >> 3) == 0x1E ? 4 : 0;
+        if (!len || i + len > t.size()) return false;
+        unsigned long cp = len == 1 ? c : c & (0xFFu >> (len + 1));
+        for (std::size_t k = 1; k < len; ++k) {
+            const unsigned char d = static_cast<unsigned char>(t[i + k]);
+            if ((d & 0xC0) != 0x80) return false;
+            cp = (cp << 6) | (d & 0x3Fu);
+        }
+        if (cp < least[len] || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return false;
+        i += len;
+    }
+    return true;
+}
+
 } // namespace mini_json

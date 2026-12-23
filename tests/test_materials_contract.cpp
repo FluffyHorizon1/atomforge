@@ -179,6 +179,16 @@ static void test_roundtrip() {
     const std::string txt = materials_contract_json(R, fixed_opts());
     for (const char* bad : {": nan", ": -nan", ": inf", ": -inf", ", nan", ", inf"}) CHECK(txt.find(bad) == std::string::npos);
     const Value v = mini_json::parse(txt);
+    {   // bytes that are not UTF-8 (a Latin-1 worker name, a stray byte in a label): the sidecar is still UTF-8, with U+FFFD for each
+        SearchResult U = synthetic();
+        U.potential = "external:M\xfcller"; U.candidates[2].label = "L1_0 \xff";
+        const std::string utxt = materials_contract_json(U, fixed_opts());
+        CHECK(mini_json::is_utf8(utxt));
+        const Value u = mini_json::parse(utxt);
+        CHECK(u.path("produced_by.potential_or_method").s == "external:M\xef\xbf\xbdller" && u.path("atomforge_computed.method").s == "external:M\xef\xbf\xbdller");
+        CHECK(u.path("atomforge_computed").at("hull_phases").a[1].at("label").s == "L1_0 \xef\xbf\xbd");
+        CHECK(mini_json::is_utf8(txt) && !mini_json::is_utf8("\xfc") && !mini_json::is_utf8("\xed\xa0\x80") && !mini_json::is_utf8("\xc0\xaf"));
+    }
     const Value& ph = v.path("atomforge_computed").at("hull_phases").a[1];
     CHECK(ph.at("label").s == R.candidates[2].label);
     CHECK(std::abs(ph.at("e_per_atom_eV").n - R.candidates[2].e_per_atom) < 1e-9 * 3.9);

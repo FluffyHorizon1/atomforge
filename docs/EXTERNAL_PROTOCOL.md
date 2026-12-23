@@ -55,6 +55,10 @@ PySCF, GPAW, Quantum ESPRESSO or a machine-learned potential, or a compiled prog
 element, used by molecular dynamics) are optional. Without `masses`, atomforge uses the Zhou04 table for elements it knows,
 or `ExternalOptions::masses`. A worker that cannot serve the elements replies `{"protocol":1,"error":"..."}`.
 
+`name` is recorded as `external:<name>` in `report.json` and in the materials sidecar. Send it as ASCII or UTF-8: a byte
+that is not part of a well-formed UTF-8 sequence is written to both files as U+FFFD, and a `\u` escape above U+007F in
+a reply is read as `?`.
+
 ### Evaluate
 
 ```json

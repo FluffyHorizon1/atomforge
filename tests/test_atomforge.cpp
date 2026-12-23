@@ -9,6 +9,7 @@
 //                             when run without a path, and CTest passes $<TARGET_FILE:atomforge_cli>.
 //   The CLI `atomforge validate` path is the CTest test named `validate` from ci/actions-ctest, not a group here.
 #include "atomforge/atomforge.hpp"
+#include "json_mini.hpp"
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
@@ -16,6 +17,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -550,7 +552,18 @@ struct JsonParser {
                 if (s[i] == '\\') {
                     if (++i >= s.size()) break;
                     const char e = s[i];
-                    if (e == 'n') j.str += '\n'; else if (e == 't') j.str += '\t'; else if (e == '"' || e == '\\' || e == '/') j.str += e; else { ok = false; return j; }
+                    if (e == 'n') j.str += '\n'; else if (e == 't') j.str += '\t'; else if (e == '"' || e == '\\' || e == '/') j.str += e;
+                    else if (e == 'u') {   // four hex digits, a code point of the basic plane, stored as UTF-8
+                        unsigned cp = 0;
+                        for (int d = 0; d < 4; ++d) {
+                            const int h = ++i < s.size() ? std::tolower(static_cast<unsigned char>(s[i])) : 0;
+                            if (!std::isxdigit(h)) { ok = false; return j; }
+                            cp = cp * 16 + unsigned(h <= '9' ? h - '0' : h - 'a' + 10);
+                        }
+                        if (cp < 0x80) j.str += char(cp);
+                        else if (cp < 0x800) { j.str += char(0xC0 | (cp >> 6)); j.str += char(0x80 | (cp & 0x3F)); }
+                        else { j.str += char(0xE0 | (cp >> 12)); j.str += char(0x80 | ((cp >> 6) & 0x3F)); j.str += char(0x80 | (cp & 0x3F)); }
+                    } else { ok = false; return j; }
                 } else if (static_cast<unsigned char>(s[i]) < 0x20) { ok = false; return j; }   // raw control character
                 else j.str += s[i];
                 ++i;
@@ -691,6 +704,19 @@ static void test_io_roundtrip() {
     CHECK(json_escape("plain") == "plain" && json_escape("a\"b") == "a\\\"b" && json_escape("c\\d") == "c\\\\d" && json_escape("") == "", "json_escape basic cases");
     CHECK(json_escape("a\nb\tc") == "a\\nb\\tc" && json_escape(std::string("x\x01y\x1f", 4)) == "x\\u0001y\\u001f" &&
           json_escape("\xc3\x85 \x7f") == "\xc3\x85 \x7f", "json_escape: control characters as \\n, \\t or \\u00XX; UTF-8 and DEL unchanged");
+    // well-formed UTF-8 is unchanged, at every length and at the edges of each range (U+07FF, U+0800, U+D7FF, U+E000, U+FFFF, U+10000, U+10FFFF)
+    for (const char* ok : {"\xc3\x85", "\xe2\x82\xac", "\xf0\x9f\x98\x80", "\xdf\xbf", "\xe0\xa0\x80", "\xed\x9f\xbf", "\xee\x80\x80", "\xef\xbf\xbf",
+                           "\xf0\x90\x80\x80", "\xf4\x8f\xbf\xbf", "a\xc3\x85" "b\xe2\x82\xac" "c"})
+        CHECK(json_escape(ok) == ok && mini_json::is_utf8(ok), "json_escape changed well-formed UTF-8 (%zu bytes starting 0x%02x)", std::strlen(ok), static_cast<unsigned char>(ok[0]));
+    // every byte that is not part of a well-formed sequence becomes \ufffd: a byte that is no lead byte, a stray
+    // continuation, a truncated sequence, an overlong form, a surrogate, and anything above U+10FFFF
+    const std::pair<const char*, const char*> bad[] = {
+        {"\xff", "\\ufffd"}, {"\x80", "\\ufffd"}, {"\xc3", "\\ufffd"}, {"\xc3(", "\\ufffd("}, {"\xe2\x82", "\\ufffd\\ufffd"}, {"\xc0\xaf", "\\ufffd\\ufffd"},
+        {"\xe0\x80\x80", "\\ufffd\\ufffd\\ufffd"}, {"\xed\xa0\x80", "\\ufffd\\ufffd\\ufffd"}, {"\xf4\x90\x80\x80", "\\ufffd\\ufffd\\ufffd\\ufffd"},
+        {"\xf5\x80\x80\x80", "\\ufffd\\ufffd\\ufffd\\ufffd"}, {"a\xff" "b", "a\\ufffdb"}, {"M\xfcller", "M\\ufffdller"}, {"\xc3\x85\xff\xc3\x85", "\xc3\x85\\ufffd\xc3\x85"}};
+    for (const auto& b : bad)
+        CHECK(!mini_json::is_utf8(b.first) && json_escape(b.first) == b.second && mini_json::is_utf8(json_escape(b.first)),
+              "json_escape of bytes that are not UTF-8 (0x%02x...) gave '%s', expected '%s'", static_cast<unsigned char>(b.first[0]), json_escape(b.first).c_str(), b.second);
 
     // --- report.json from a synthetic result with awkward labels
     SearchResult R;
@@ -736,6 +762,53 @@ static void test_io_roundtrip() {
         CHECK(ref && ref->get(W.A) && ref->get(W.B), "reference keys escaping round trip");
         CHECK(cand && !cand->arr.empty() && cand->arr[0].get("parent")->str == "f\"cc" && cand->arr[0].get("source")->str == "pro\\to",
               "candidate parent / source escaping round trip");
+    }
+    // names that are not UTF-8 (a Latin-1 worker name, a truncated sequence, a surrogate): the file is still UTF-8 and JSON
+    SearchResult U = R;
+    U.A = "C\xff"; U.B = "A\xc3"; U.potential = "external:M\xfcller \xed\xa0\x80"; U.refA = "f\x80"; U.candidates[0].label = "L\xc0\xaf";
+    U.candidates[0].parent = "p\xf5"; U.candidates[0].source = "s\xe2\x82"; U.candidates[0].verdict = "V\xff";
+    write_report_json((dir / "notutf8.json").string(), U);
+    const std::string utext = slurp(dir / "notutf8.json");
+    CHECK(mini_json::is_utf8(utext), "report.json with names that are not UTF-8 is not UTF-8 itself");
+    const bool uvalid = JsonParser::parse(utext, J);
+    CHECK(uvalid, "report.json with names that are not UTF-8 is not valid JSON");
+    if (uvalid) {
+        const std::string fffd = "\xef\xbf\xbd";   // U+FFFD
+        const Json* cand = J.get("candidates");
+        CHECK(J.get("system")->arr[0].str == "C" + fffd && J.get("system")->arr[1].str == "A" + fffd &&
+              J.get("potential")->str == "external:M" + fffd + "ller " + fffd + fffd + fffd && J.get("reference")->get("C" + fffd) != nullptr,
+              "system, potential and reference keys: each bad byte must read back as U+FFFD (potential '%s')", J.get("potential")->str.c_str());
+        CHECK(cand && !cand->arr.empty() && cand->arr[0].get("label")->str == "L" + fffd + fffd && cand->arr[0].get("parent")->str == "p" + fffd &&
+              cand->arr[0].get("source")->str == "s" + fffd + fffd && cand->arr[0].get("screen")->get("verdict")->str == "V" + fffd,
+              "label, parent, source and verdict: each bad byte must read back as U+FFFD");
+    }
+    // JSON has no inf and no nan: every non-finite number is written as null, and the finite ones stay numbers
+    SearchResult N = R;
+    const double inf = std::numeric_limits<double>::infinity(), nan = std::numeric_limits<double>::quiet_NaN();
+    N.muA = inf; N.muB = -inf; N.hull[1].x = nan; N.hull[1].ef = inf;
+    {
+        Candidate& c = N.candidates[0];
+        c.x = nan; c.e_per_atom = inf; c.ef = nan; c.e_hull = -inf; c.vol_per_atom = nan;
+        c.elastic.bulk_voigt = inf; c.elastic.shear_voigt = nan; c.elastic.eigen[0] = -inf; c.elastic.C[0][0] = nan; c.elastic.C[0][1] = inf; c.elastic.C[3][3] = nan;
+        c.thermal.T = inf; c.thermal.rms_disp = nan; c.thermal.dE_quench_per_atom = -inf; c.thermal.max_site_shift = nan;
+        c.phonons.computed = true; c.phonons.min_THz = nan; c.phonons.max_THz = inf; c.phonons.gamma_acoustic_THz = nan;
+        c.phonons.imag_tol_THz = inf; c.phonons.asr_violation = nan; c.phonons.min_width = -inf;
+    }
+    write_report_json((dir / "nonfinite.json").string(), N);
+    const std::string ntext = slurp(dir / "nonfinite.json");
+    CHECK(ntext.find("inf") == std::string::npos && ntext.find("nan") == std::string::npos, "report.json must not contain inf or nan:\n%s", ntext.c_str());
+    const bool nvalid = JsonParser::parse(ntext, J);
+    CHECK(nvalid, "report.json with non-finite numbers is not valid JSON");
+    if (nvalid) {
+        auto null = [](const Json* v) { return v && v->t == Json::Null; };
+        auto all_null = [&](const Json* o, std::initializer_list<const char*> keys) { bool a = o != nullptr; for (const char* k : keys) a = a && null(o->get(k)); return a; };
+        const Json& c0 = J.get("candidates")->arr[0]; const Json& c1 = J.get("candidates")->arr[1];
+        CHECK(null(J.get("reference")->get("Cu")->get("mu")) && null(J.get("reference")->get("Au")->get("mu")) && all_null(&J.get("hull")->arr[1], {"x", "ef"}), "reference mu and hull point must be null");
+        CHECK(all_null(&c0, {"x", "e_per_atom", "ef", "e_hull", "vol_per_atom"}), "the candidate's non-finite numbers must be null");
+        CHECK(all_null(c0.get("screen"), {"bulk_GPa", "shear_GPa", "min_C_eig_GPa", "C11", "C12", "C44", "md_T", "md_rms_disp", "dE_quench", "max_site_shift"}), "the screen's non-finite numbers must be null");
+        CHECK(c0.get("screen") && all_null(c0.get("screen")->get("phonons"), {"min_THz", "max_THz", "gamma_acoustic_THz", "imag_tol_THz", "asr_violation_eV_A2", "min_width_A"}), "the phonon block's non-finite numbers must be null");
+        CHECK(c1.get("x")->t == Json::Num && c1.get("ef")->num == -0.09 && J.get("hull")->arr[0].get("ef")->t == Json::Num && c0.get("natoms")->num == 4 &&
+              c0.get("screen")->get("phonons")->get("n_q")->t == Json::Num, "finite numbers and integers must stay numbers");
     }
     // empty result is still valid JSON
     SearchResult E; E.A = "Cu"; E.B = "Au";
