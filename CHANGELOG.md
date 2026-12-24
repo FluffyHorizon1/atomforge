@@ -3,6 +3,18 @@
 ## [Unreleased]
 
 ### Changed
+- Ni–Al DFT (PySCF): energy–volume scans of ferromagnetic L1₂ Ni₃Al, with its references at the same settings (#26; new
+  sets `8-eos-ni3al` at 6×6×6 and `8-eos-ni3al-k8` at 8×8×8, 24 SCFs). Both meshes give a = 3.572 Å, the measured value,
+  and B = 180 GPa. Relaxing the lattice constants changes the formation energy by less than 0.001 eV/atom, so the
+  estimate holds at the PBE lattice constants too; the README no longer says that Ni₃Al was not scanned. A scan with a
+  failed SCF now prints the error instead of `(not computed)`.
+- Ni–Al DFT (PySCF): denser k-meshes, and a k-mesh error term that does not rely on the last step alone (#38). The DZVP
+  series of B2 NiAl now goes to 14×14×14 and that of ferromagnetic L1₂ Ni₃Al to 12×12×12 (new set `9-ni3al-magnetic-k`);
+  nine SCFs are added. Each best estimate rests on its densest mesh, and the k-mesh term is the larger of the last two
+  steps, because the B2 NiAl series oscillates; L1₂ Ni₃Al follows the same rule. B2 NiAl moves by +3.7 meV/atom to
+  −0.635 ± 0.006 eV/atom, inside its old error bar of 0.008 (k-mesh term 3.2 meV, was 5.4). L1₂ Ni₃Al stays at −0.417 ±
+  0.005 eV/atom: from 10×10×10 to 12×12×12 it moves by 0.02 meV/atom. The README no longer calls these results
+  converged; it names the steps that were varied.
 - Ni–Al DFT (PySCF): the density-cutoff term of each error bar now comes from the compound's own cutoff rows (#39):
   with DZVP and TZV2P, the basis sets of the estimate, for B2 NiAl, and with DZVP only for L1₂ Ni₃Al. For B2 NiAl,
   400 → 800 Ha moves the formation energy by 0.07 meV/atom with DZVP and 0.08
@@ -84,15 +96,15 @@
   `results/NiAl_mace_run.txt`, `results/NiAl_mace/`; `quantum/run_nial_mace.sh`): fcc Ni, fcc Al, B2 NiAl and L1₂ Ni₃Al
   relaxed with elastic constants and phonons for two models, and a reduced `search Ni Al` with its hull. Periodic DFT
   with PySCF (`quantum/nial_pyscf_convergence.py`, `results/NiAl_pyscf_convergence.txt` and `.json`): convergence
-  studies of the formation energies of B2 NiAl (cutoff, smearing, k-points, basis: −0.638 ± 0.008 eV/atom) and of
-  ferromagnetic L1₂ Ni₃Al (k-points, smearing, basis; −0.417 ± 0.005 eV/atom since its own cutoff rows were run,
-  #39), whose best estimates and error bars
-  the script prints, and energy–volume scans at 6×6×6 and 8×8×8 for the relaxed lattice constants of Ni, Al and NiAl. The cost of one full bridge evaluation (`quantum/run_nial_pyscf_bridge_cost.sh`,
-  `results/NiAl_pyscf_bridge_cost.txt`), and recorded checks of `--multigrid` and of odd electron counts
-  (`quantum/check_pyscf_multigrid.py`, `quantum/check_pyscf_odd_electrons.py`). Every record is the unedited output of
-  its command; the recording scripts print their date, command and commit (`quantum/provenance.py`), and
-  `results/PROVENANCE.md`, written by hand afterwards, gives what earlier records leave out about their commands and the
-  conditions of their timings.
+  studies of the formation energies of B2 NiAl (cutoff, smearing, k-points, basis; −0.635 ± 0.006 eV/atom since the
+  denser k-meshes, #38) and of ferromagnetic L1₂ Ni₃Al (k-points, smearing, basis; −0.417 ± 0.005 eV/atom since its own
+  cutoff rows were run, #39), whose best estimates and error bars the script prints, and energy–volume scans at 6×6×6
+  and 8×8×8 for the relaxed lattice constants of Ni, Al and NiAl. The cost of one full bridge evaluation
+  (`quantum/run_nial_pyscf_bridge_cost.sh`, `results/NiAl_pyscf_bridge_cost.txt`), and recorded checks of `--multigrid`
+  and of odd electron counts (`quantum/check_pyscf_multigrid.py`, `quantum/check_pyscf_odd_electrons.py`). Every record
+  is the unedited output of its command; the recording scripts print their date, command and commit
+  (`quantum/provenance.py`), and `results/PROVENANCE.md`, written by hand afterwards, gives what earlier records leave
+  out about their commands and the conditions of their timings.
 - `quantum/worker.py pyscf --multigrid-k-block N`: PySCF's multigrid integrator builds the density from blocks of at
   most N k-points instead of all of them at once, which bounds its memory; the 12×12×12 mesh of the 4-atom fcc Ni cell
   did not fit in 14 GB. On 6×6×6 meshes, four blocks give the energies of B2 NiAl and fcc Ni to 10⁻¹¹ Ha per cell, and
