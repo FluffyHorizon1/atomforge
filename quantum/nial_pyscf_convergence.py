@@ -2,12 +2,12 @@
 """Convergence study: formation energies of B2 NiAl and L1_2 Ni3Al with the pyscf backend of quantum/worker.py.
 
 Periodic Kohn-Sham DFT, PBE, GTH pseudopotentials (Ni q18, Al q3), Gaussian basis, Fermi smearing. Three total energies
-per setting, all at the experimental lattice constants:
+per setting, at the experimental lattice constants (the energy-volume sets 8-eos* scale them by 0.98 to 1.02):
 
     fcc Ni   a = 3.524 A, 4-atom cubic cell, spin-polarised (KUKS)
     fcc Al   a = 4.050 A, 4-atom cubic cell, spin-restricted
     B2 NiAl  a = 2.887 A, 2-atom cubic cell, spin-restricted (one setting is repeated spin-polarised)
-    L1_2 Ni3Al  a = 3.572 A, 4-atom cubic cell with Al at the corner, spin-polarised (set 9-ni3al)
+    L1_2 Ni3Al  a = 3.572 A, 4-atom cubic cell with Al at the corner, spin-polarised (sets 9-ni3al* and 8-eos-ni3al*)
 
     E_f = E(NiAl)/2 - E(Ni)/8 - E(Al)/8,  E_f = E(Ni3Al)/4 - 3 E(Ni)/16 - E(Al)/16      eV per atom
 
@@ -82,25 +82,28 @@ SETS = {
     "1-cutoff-basis": [(b, k, s, c) for b, k, s, higher in CUTOFF_ROWS["NiAl"] for c in (CUT,) + higher],
     "2-smearing": [(SZV, 4, s, CUT) for s in (0.01, 0.005, 0.0025)],
     "3-kpoints-szv": [(SZV, k, 0.005, CUT) for k in (2, 4, 6, 8, 10)],
-    "4-kpoints-dzvp": [(DZVP, k, 0.005, CUT) for k in (2, 4, 6, 8, 10)],
+    "4-kpoints-dzvp": [(DZVP, k, 0.005, CUT) for k in (2, 4, 6, 8, 10, 12, 14)],
     "5-kpoints-tzvp": [(TZVP, k, 0.005, CUT) for k in (4, 6, 8)],
     "6-basis": [(b, 6, 0.005, CUT) for b in (SZV, DZVP, TZVP, TZV2P)],
     "7-smearing-dzvp": [(DZVP, 8, s, CUT) for s in (0.005, 0.0025)],
 }
 # L1_2 Ni3Al (spin-polarised), same references: k-mesh, smearing and basis, as for B2 NiAl. Ni3Al is a weak
 # ferromagnet in PBE; a smearing of 0.005 Ha quenches its moment and 0.0025 Ha does not, so the second set converges
-# the magnetic state: the densest mesh at 0.0025 Ha, a smaller smearing at 8x8x8, and the basis correction in the
-# magnetic state (TZV2P at 8x8x8 and 0.0025 Ha, against DZVP there). The other two sets, also at 0.0025 Ha, are its
-# basis steps (DZVP, TZVP, TZV2P at 8x8x8) and its cutoff rows. Rows shared between sets are computed once.
+# the magnetic state: a denser mesh at 0.0025 Ha, a smaller smearing at 8x8x8, and the basis correction in the magnetic
+# state (TZV2P at 8x8x8 and 0.0025 Ha, against DZVP there). The other three sets, also at 0.0025 Ha, are its basis steps
+# (DZVP, TZVP, TZV2P at 8x8x8), its cutoff rows and its k-mesh series. Rows shared between sets are computed once.
 SETS_NI3AL = {
     "9-ni3al": [(DZVP, k, 0.005, CUT) for k in (6, 8, 10)] + [(DZVP, 8, 0.0025, CUT)]
                + [(b, 6, 0.005, CUT) for b in (TZVP, TZV2P)],
     "9-ni3al-magnetic": [(DZVP, 10, 0.0025, CUT), (DZVP, 8, 0.00125, CUT), (TZV2P, 8, 0.0025, CUT)],
     "9-ni3al-magnetic-basis": [(b, 8, 0.0025, CUT) for b in (DZVP, TZVP, TZV2P)],
     "9-ni3al-magnetic-cutoff": [(b, k, s, c) for b, k, s, higher in CUTOFF_ROWS["Ni3Al"] for c in (CUT,) + higher],
+    "9-ni3al-magnetic-k": [(DZVP, k, 0.0025, CUT) for k in (6, 8, 10, 12)],
 }
-# energy-volume scans for the relaxed lattice constants: lattice constant = experiment * scale
+# energy-volume scans for the relaxed lattice constants: lattice constant = experiment * scale. B2 NiAl at the smearing
+# of its best estimate; L1_2 Ni3Al at 0.0025 Ha, where it is ferromagnetic, with its references at the same settings.
 EOS_SETS = {"8-eos": (DZVP, 6, 0.005, CUT), "8-eos-k8": (DZVP, 8, 0.005, CUT)}
+EOS_NI3AL = {"8-eos-ni3al": (DZVP, 6, 0.0025, CUT), "8-eos-ni3al-k8": (DZVP, 8, 0.0025, CUT)}
 SCALES = (0.98, 0.99, 1.0, 1.01, 1.02)
 
 
@@ -158,12 +161,12 @@ def table(name, points, cache, path, threads, compute, compound="NiAl"):
     for basis, k, sigma, cut in points:
         r = {s: need(s, basis, k, sigma, cut, POLARISED[s], cache, path, threads, compute) for s in ("Ni", "Al", compound)}
         cuts = "auto" if cut is None else "%g" % cut
-        if any(v is None for v in r.values()):
-            print("%-19s %2d %7g %6s   (not computed)" % (basis, k, sigma, cuts))
-            continue
-        bad = [s for s, v in r.items() if "error" in v]
+        bad = [s for s, v in r.items() if v and "error" in v]
         if bad:
             print("%-19s %2d %7g %6s   failed: %s" % (basis, k, sigma, cuts, "; ".join("%s: %s" % (s, r[s]["error"]) for s in bad)))
+            continue
+        if any(v is None for v in r.values()):
+            print("%-19s %2d %7g %6s   (not computed)" % (basis, k, sigma, cuts))
             continue
         ef = (r[compound]["f"] * wc - r["Ni"]["f"] * wn - r["Al"]["f"] * wa) * ev
         ez = (r[compound]["e_zero"] * wc - r["Ni"]["e_zero"] * wn - r["Al"]["e_zero"] * wa) * ev
@@ -188,6 +191,9 @@ def ef_zero(cache, compound, basis, k, sigma, cut=CUT):
 # How each best estimate is built: the compound's smearing; the (k, sigma) of the basis correction TZV2P - DZVP, where
 # the basis error term, the step TZVP -> TZV2P, is taken too.
 BEST = {"NiAl": (0.005, (6, 0.005)), "Ni3Al": (0.0025, (8, 0.0025))}
+# The last three k-meshes of each compound's DZVP series. The densest is the base of the estimate. The error term is the
+# larger of the last two steps: the B2 NiAl series oscillates, so its last step alone can be small by chance (#38).
+K_MESHES = {"NiAl": (10, 12, 14), "Ni3Al": (8, 10, 12)}
 PHASE = {"NiAl": "B2 NiAl", "Ni3Al": "L1_2 Ni3Al"}
 SHORT = {SZV: "SZV", DZVP: "DZVP", TZVP: "TZVP", TZV2P: "TZV2P"}
 
@@ -206,32 +212,37 @@ def cutoff_step(cache, compound):
 
 def summary(cache):
     """Best estimate and error bar of each formation energy, from the energies in the cache (nothing is computed).
-    Best estimate: DZVP at 10x10x10 plus the basis correction TZV2P - DZVP. Error bar: the sum of the k-mesh step
-    8 -> 10, the smearing step from the width used to half of it (8x8x8), the basis step TZVP -> TZV2P at the settings
-    of the basis correction, and the cutoff term: the largest change of Ef from 400 Ha to a higher cutoff in the
-    compound's own cutoff rows (CUTOFF_ROWS). It measures numerical convergence within PBE, these pseudopotentials and these basis sets, not
-    their accuracy."""
-    print("\n## Best estimates of Ef(s->0), eV/atom: DZVP at 10x10x10 plus the basis correction TZV2P - DZVP; the error")
-    print("## bar is the sum of the steps listed (meV per atom).")
+    Best estimate: DZVP at the densest k-mesh (K_MESHES) plus the basis correction TZV2P - DZVP. Error bar: the sum of
+    the k-mesh term, the larger of the last two steps of the series; the smearing step from the width used to half of it
+    (8x8x8); the basis step TZVP -> TZV2P at the settings of the basis correction; and the cutoff term, the largest
+    change of Ef from 400 Ha to a higher cutoff in the compound's own cutoff rows (CUTOFF_ROWS). It measures numerical
+    convergence within PBE, these pseudopotentials and these basis sets, not their accuracy."""
+    print("\n## Best estimates of Ef(s->0), eV/atom: DZVP at the densest k-mesh plus the basis correction TZV2P - DZVP; the")
+    print("## error bar is the sum of the terms listed (meV per atom). The k-mesh term is the larger of the last two steps.")
     for compound, (sigma, (kb, sb)) in BEST.items():
+        meshes = K_MESHES[compound]
+        series = [ef_zero(cache, compound, DZVP, k, sigma) for k in meshes]
         terms = {
-            "k": (ef_zero(cache, compound, DZVP, 8, sigma), ef_zero(cache, compound, DZVP, 10, sigma)),
             "sigma": (ef_zero(cache, compound, DZVP, 8, sigma), ef_zero(cache, compound, DZVP, 8, sigma / 2)),
             "basis": (ef_zero(cache, compound, TZVP, kb, sb), ef_zero(cache, compound, TZV2P, kb, sb)),
         }
         corr = (ef_zero(cache, compound, DZVP, kb, sb), ef_zero(cache, compound, TZV2P, kb, sb))
         cut = cutoff_step(cache, compound)
-        if cut is None or any(v is None for pair in list(terms.values()) + [corr] for v in pair):
+        if cut is None or any(v is None for pair in list(terms.values()) + [corr, series] for v in pair):
             print("# %s: (incomplete)" % PHASE[compound])
             continue
         steps = {name: abs(b - a) for name, (a, b) in terms.items()}
         steps["cutoff"] = cut
+        ksteps = [abs(b - a) for a, b in zip(series, series[1:])]
+        steps["k"] = max(ksteps)
         c = corr[1] - corr[0]
-        best = terms["k"][1] + c
-        print("# %s, sigma %g Ha: %.4f %+.4f (TZV2P - DZVP at %d^3, %g Ha) = %.4f +- %.4f" % (
-            PHASE[compound], sigma, terms["k"][1], c, kb, sb, best, sum(steps.values())))
-        print("#   k 8->10: %.1f, sigma %g->%g: %.1f, basis TZVP->TZV2P at %d^3, %g Ha: %.1f"
-              % (steps["k"] * 1e3, sigma, sigma / 2, steps["sigma"] * 1e3, kb, sb, steps["basis"] * 1e3))
+        best = series[-1] + c
+        print("# %s, sigma %g Ha: %.4f at %d^3 %+.4f (TZV2P - DZVP at %d^3, %g Ha) = %.4f +- %.4f" % (
+            PHASE[compound], sigma, series[-1], meshes[-1], c, kb, sb, best, sum(steps.values())))
+        print("#   k-mesh, the larger of %s: %.1f" % (" and ".join(
+            "%.2f (%d->%d)" % (d * 1e3, a, b) for a, b, d in zip(meshes, meshes[1:], ksteps)), steps["k"] * 1e3))
+        print("#   sigma %g->%g: %.1f, basis TZVP->TZV2P at %d^3, %g Ha: %.1f"
+              % (sigma, sigma / 2, steps["sigma"] * 1e3, kb, sb, steps["basis"] * 1e3))
         rows = "; ".join("%s at %d^3, %g Ha, to %s Ha" % (SHORT[b], k, s, " and ".join("%g" % c for c in higher))
                          for b, k, s, higher in CUTOFF_ROWS[compound])
         print("#   cutoff, the largest change from %g Ha (%s): %.2f" % (CUT, rows, steps["cutoff"] * 1e3))
@@ -274,7 +285,11 @@ def eos(name, settings, cache, path, threads, compute, compounds=("NiAl",)):
     fit = {}
     for system in ("Ni", "Al") + tuple(compounds):
         pts = [need(system, basis, k, sigma, cut, POLARISED[system], cache, path, threads, compute, x) for x in SCALES]
-        if any(p is None or "error" in p for p in pts):
+        bad = ["x%g: %s" % (x, p["error"]) for x, p in zip(SCALES, pts) if p and "error" in p]
+        if bad:
+            print("%-6s failed: %s" % (system, "; ".join(bad)))
+            continue
+        if any(p is None for p in pts):
             print("%-6s (not computed)" % system)
             continue
         cell0 = structures()[system]
@@ -301,7 +316,7 @@ def eos(name, settings, cache, path, threads, compute, compounds=("NiAl",)):
 
 
 def main():
-    allsets = sorted(SETS) + sorted(SETS_NI3AL) + sorted(EOS_SETS)
+    allsets = sorted(SETS) + sorted(SETS_NI3AL) + sorted(EOS_SETS) + sorted(EOS_NI3AL)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cache", default="results/NiAl_pyscf_convergence.json")
     ap.add_argument("--threads", type=int, default=4)
@@ -345,6 +360,9 @@ def main():
     for name in sorted(SETS_NI3AL):
         if o.set is None or name in o.set:
             table(name, SETS_NI3AL[name], cache, o.cache, o.threads, not o.table, compound="Ni3Al")
+    for name in sorted(EOS_NI3AL):
+        if o.set is None or name in o.set:
+            eos(name, EOS_NI3AL[name], cache, o.cache, o.threads, not o.table, compounds=("Ni3Al",))
     if o.set is None:
         summary(cache)
 
