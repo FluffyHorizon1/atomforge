@@ -735,7 +735,7 @@ static void test_io_roundtrip() {
         }
         CHECK(wrong == 0, "json_escape is wrong for %d of the 128 ASCII bytes", wrong);
     }
-    // well-formed UTF-8 is unchanged: the first and the last sequence of each of the eight rows of RFC 3629's table
+    // well-formed UTF-8 is unchanged: the first and the last sequence of each of the eight multi-byte forms of RFC 3629's grammar
     // (U+0080 and U+07FF; U+0800 and U+0FFF; U+1000 and U+CFFF; U+D000 and U+D7FF; U+E000 and U+FFFF; U+10000 and
     // U+3FFFF; U+40000 and U+FFFFF; U+100000 and U+10FFFF), then some ordinary characters
     for (const char* ok : {"\xc2\x80", "\xdf\xbf", "\xe0\xa0\x80", "\xe0\xbf\xbf", "\xe1\x80\x80", "\xec\xbf\xbf", "\xed\x80\x80", "\xed\x9f\xbf",
@@ -874,9 +874,11 @@ static void test_io_roundtrip() {
         c.phonons.computed = true; c.phonons.min_THz = nan; c.phonons.max_THz = inf; c.phonons.gamma_acoustic_THz = nan;
         c.phonons.imag_tol_THz = inf; c.phonons.asr_violation = nan; c.phonons.min_width = -inf;
     }
+    N.candidates[1].e_per_atom = -3.654321;   // written after the nulls: a null must leave the stream's format alone
     write_report_json((dir / "nonfinite.json").string(), N);
     const std::string ntext = slurp(dir / "nonfinite.json");
     CHECK(ntext.find("inf") == std::string::npos && ntext.find("nan") == std::string::npos, "report.json must not contain inf or nan:\n%s", ntext.c_str());
+    CHECK(ntext.find("\"e_per_atom\": -3.65432, \"ef\": -0.09, ") != std::string::npos, "a finite number after the nulls is not spelt as before:\n%s", ntext.c_str());
     const bool nvalid = JsonParser::parse(ntext, J);
     CHECK(nvalid, "report.json with non-finite numbers is not valid JSON");
     if (nvalid) {
@@ -892,19 +894,23 @@ static void test_io_roundtrip() {
     }
     // finite numbers are spelt as the stream spells a double at six significant digits, which is how they were spelt
     // before detail::JsonNumber: exponents where the stream uses them, -0 and a subnormal value as numbers, and the
-    // stream's format unchanged for the numbers that follow
+    // stream's format unchanged for the numbers that follow. Each of the report's 25 numbers is in one of the strings.
     SearchResult F = R;
     F.muA = -3.54321; F.muB = 1.5e-7; F.hull[1].x = 0.123456789; F.hull[1].ef = -0.0;
     {
         Candidate& c = F.candidates[0];
         c.e_per_atom = 123456789.0; c.ef = std::numeric_limits<double>::denorm_min(); c.e_hull = 1e22; c.vol_per_atom = 12.3456789;
         c.elastic.bulk_voigt = 1e-5; c.elastic.shear_voigt = 100000; c.elastic.eigen[0] = 1e6; c.thermal.T = 0.1 + 0.2;
+        c.thermal.dE_quench_per_atom = -0.00123456; c.thermal.max_site_shift = 0.0499999;
+        c.phonons.computed = true; c.phonons.min_THz = -0.0123456789; c.phonons.max_THz = 7.123456; c.phonons.gamma_acoustic_THz = 1e-9;
+        c.phonons.imag_tol_THz = 0.1; c.phonons.asr_violation = 2.5e-12; c.phonons.min_width = 10.5;
     }
     write_report_json((dir / "numbers.json").string(), F);
     const std::string ftext = slurp(dir / "numbers.json");
     for (const char* want : {"\"mu\": -3.54321}, ", "\"mu\": 1.5e-07}},", "{\"x\": 0.123457, \"ef\": -0, \"id\": 1}",
                              "\"x\": 0.25, \"e_per_atom\": 1.23457e+08, \"ef\": 4.94066e-324, \"e_hull\": 1e+22, \"vol_per_atom\": 12.3457, \"converged\": true",
-                             "\"bulk_GPa\": 1e-05, \"shear_GPa\": 100000, \"min_C_eig_GPa\": 1e+06, \"C11\": 190, \"C12\": 120, \"C44\": 70, \"md_T\": 0.3, \"md_rms_disp\": 0.2,"})
+                             "\"bulk_GPa\": 1e-05, \"shear_GPa\": 100000, \"min_C_eig_GPa\": 1e+06, \"C11\": 190, \"C12\": 120, \"C44\": 70, \"md_T\": 0.3, \"md_rms_disp\": 0.2, \"dE_quench\": -0.00123456, \"max_site_shift\": 0.0499999, \"phonons\": {",
+                             "\"min_THz\": -0.0123457, \"max_THz\": 7.12346, \"gamma_acoustic_THz\": 1e-09, \"n_imaginary\": 0, \"imag_tol_THz\": 0.1, \"asr_violation_eV_A2\": 2.5e-12, \"min_width_A\": 10.5, \"assessed\": "})
         CHECK(ftext.find(want) != std::string::npos, "report.json must contain %s, but it is:\n%s", want, ftext.c_str());
     CHECK(JsonParser::parse(ftext, J) && J.get("hull")->arr[1].get("ef")->t == Json::Num && J.get("candidates")->arr[0].get("ef")->t == Json::Num && J.get("candidates")->arr[0].get("ef")->num > 0,
           "report.json with -0 and a subnormal number must be valid JSON with both as numbers");
