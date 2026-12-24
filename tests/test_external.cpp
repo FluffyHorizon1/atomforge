@@ -105,9 +105,33 @@ static bool have_backend(const char* backend) {
     }
     return false;
 }
-static std::string log_path(const char* tag) {
-    const char* t = std::getenv("TMPDIR");
-    return std::string(t && *t ? t : "/tmp") + "/atomforge-test-" + tag + ".log";
+// log_path() names a worker log, or another file of the group, in a directory of the group's own, which mkdtemp makes anew for
+// each run: $TMPDIR/atomforge-test-<group>-XXXXXX. The names used to be fixed, and two suites that ran at the same time with
+// one temporary directory (the builds of two compilers, say) deleted and overwrote each other's files. main() removes the
+// directory when every check of the group passed; otherwise the directory stays and main() prints its path.
+static const char* g_group = "";
+static std::string g_group_dir;
+static const std::string& group_dir() {
+    if (g_group_dir.empty()) {
+        const char* t = std::getenv("TMPDIR");
+        const std::string base = t && *t ? t : "/tmp";
+        std::string dir = base + "/atomforge-test-" + g_group + "-XXXXXX";
+        if (!::mkdtemp(dir.data())) {
+            const int e = errno;
+            throw std::runtime_error("cannot create a temporary directory in " + base + ": " + std::strerror(e));
+        }
+        g_group_dir = dir;
+    }
+    return g_group_dir;
+}
+static std::string log_path(const char* tag) { return group_dir() + "/" + tag + ".log"; }
+static void close_group_dir(bool passed) {
+    if (g_group_dir.empty()) return;
+    std::error_code ec;
+    if (passed) std::filesystem::remove_all(g_group_dir, ec);
+    else std::printf("  the worker logs and other files of this group are kept in %s\n", g_group_dir.c_str());
+    if (ec) { ++g_fail; std::printf("  FAIL cannot remove %s: %s\n", g_group_dir.c_str(), ec.message().c_str()); }
+    g_group_dir.clear();
 }
 
 static Structure proto(const std::string& name) {
@@ -1079,7 +1103,10 @@ int main(int argc, char** argv) {
     for (const auto& g : groups) {
         if (want && std::strcmp(want, g.name)) continue;
         const auto t0 = std::chrono::steady_clock::now();
+        const int failed_before = g_fail;
+        g_group = g.name;
         try { g.fn(); } catch (const std::exception& e) { ++g_fail; std::printf("  FAIL %s: uncaught exception: %s\n", g.name, e.what()); }
+        close_group_dir(g_fail == failed_before);
         std::printf("  (%s: %.2f s)\n", g.name, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
         ran = true;
     }

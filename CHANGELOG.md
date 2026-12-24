@@ -127,6 +127,14 @@
   `WNOWAIT`), so the group ID cannot have been reused, and the old post-reap `killpg` is gone. `cli_deadline` gains a
   case for a child that exits normally and leaves a grandchild behind. Descendants that call `setsid()` leave the
   group and are out of the helper's reach; this is now documented (#65).
+- Tests: two suites that ran at the same time with one temporary directory, the builds of two compilers for example,
+  disturbed each other through fixed file names: one run deleted or overwrote the other's files, so that
+  `external_locale` was skipped, `external_cli` failed and `eam_warn` could abort. The files of
+  `tests/test_external.cpp` that had fixed names, the worker logs among them, now go into a directory for each group
+  and run, `$TMPDIR/atomforge-test-<group>-XXXXXX`, made with `mkdtemp`. It is removed when every check of the group
+  passed, so the `atomforge-test-*.log` files no longer stay behind; otherwise it stays and its path is printed. The
+  directory of `eam_warn`, the file of `materials_determinism` and the POSCAR of `io` carry the process id in their
+  names. Worker logs under the bridge's default name, `atomforge-worker-<pid>-<n>.log`, stay behind as before.
 - Ni–Al with the built-in Zhou04 EAM: `search` and `relax` warn and name `docs/EAM_LIMITATIONS.md`,
   `report.json` gains `"eam_known_failure": true`, and screen verdicts are suffixed
   `(EAM known failure; not evidence)`. Formation energies are unchanged (#28).

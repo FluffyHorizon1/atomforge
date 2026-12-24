@@ -13,6 +13,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <unistd.h>
 #include <utility>
 #include <vector>
 
@@ -155,8 +156,8 @@ static void test_determinism() {
     const std::string a = materials_contract_json(R, fixed_opts()), b = materials_contract_json(R, fixed_opts());
     CHECK(a == b);
     CHECK(!a.empty() && a.back() == '\n');
-    // file writer produces byte-identical output to the string builder
-    const auto path = std::filesystem::temp_directory_path() / "atomforge_materials_determinism.json";
+    // file writer produces byte-identical output to the string builder (the file is this process's own: two runs at once do not collide)
+    const auto path = std::filesystem::temp_directory_path() / ("atomforge_materials_determinism_" + std::to_string(::getpid()) + ".json");
     write_materials_contract_json(path.string(), R, fixed_opts());
     std::ifstream f(path, std::ios::binary); std::stringstream ss; ss << f.rdbuf();
     CHECK(ss.str() == a);
