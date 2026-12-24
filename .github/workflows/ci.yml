@@ -247,23 +247,23 @@ jobs:
         working-directory: build
         run: |
           # -O0 coverage binaries are slower than the project's -O3 TIMEOUT values.
+          # CTest takes the limits from the generated file. get_property finds
+          # no tests there, so the numbers themselves are replaced. Then CTest
+          # is asked what it will use.
           python3 << 'PY'
+          import json, re, subprocess
           from pathlib import Path
           p = Path("CTestTestfile.cmake")
-          marker = "# coverage-o0-timeouts"
-          text = p.read_text()
-          if marker not in text:
-              p.write_text(
-                  text
-                  + "\n"
-                  + marker
-                  + "\n"
-                  + "get_property(_cov_tests DIRECTORY PROPERTY TESTS)\n"
-                  + "foreach(_t ${_cov_tests})\n"
-                  + "  set_tests_properties(${_t} PROPERTIES TIMEOUT 1200)\n"
-                  + "endforeach()\n"
-              )
-          print("relaxed per-test TIMEOUT to 1200s")
+          raised = lambda m: 'TIMEOUT "%d"' % max(1200, int(m[1]))
+          text, n = re.subn(r'\bTIMEOUT "(\d+)"', raised, p.read_text())
+          p.write_text(text)
+          shown = subprocess.run(["ctest", "--show-only=json-v1"], check=True, capture_output=True, text=True)
+          tests = json.loads(shown.stdout)["tests"]
+          limits = {t["name"]: q["value"] for t in tests for q in t["properties"] if q["name"] == "TIMEOUT"}
+          short = {name: s for name, s in limits.items() if s < 1200}
+          if short or n == 0 or len(limits) != n:
+              raise SystemExit(f"the TIMEOUT of {n} tests was replaced, but CTest uses {limits}")
+          print(f"relaxed the TIMEOUT of {n} of {len(tests)} tests to at least 1200s")
           PY
           ctest -LE smoke -j2 --output-on-failure --timeout 1200
 

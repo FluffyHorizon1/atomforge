@@ -77,8 +77,9 @@ inline Vec3 face_widths(const Mat3& cell) {
 // long simulations should still wrap; run_md does).
 // build() throws std::runtime_error for a cell, a position or a cutoff that is not finite. With such a cell the loops would
 // find no pair, and the energy of no pairs is 0; with one such position they would leave out that atom, and the energy
-// would be that of the others. It also throws for a cutoff that reaches 1e9 images of the cell or more along a lattice
-// vector: the loops count them in an int.
+// would be that of the others. It also throws for a cell without a volume or too large to compute its face widths, and for
+// a cutoff that reaches 1e9 images of the cell or more along a lattice vector: the loops count them in an int. A list that
+// refuses a structure stays as it was.
 struct NeighborList {
     struct Pair { int i, j; Vec3 shift; };   // r_ij = pos[j] + shift - pos[i]
     std::vector<Pair> pairs;
@@ -89,9 +90,7 @@ struct NeighborList {
     void build(const Structure& s, double rc, double skin_ = 0.3) {
         if (!std::isfinite(rc) || !std::isfinite(skin_)) throw std::runtime_error("neighbour list: the cutoff is not finite");
         if (!s.finite()) throw std::runtime_error("neighbour list: the cell or a position is not finite");
-        cutoff = rc; skin = skin_;
-        pairs.clear();
-        const double rl = rc + skin, rl2 = rl * rl;
+        const double rl = rc + skin_, rl2 = rl * rl;
         const Vec3 w = face_widths(s.cell);
         // Image range. A pair (i, j) with image shift a (in cells) has fractional separation f_j - f_i + a along each axis, and
         // it can only lie within rl if |f_j - f_i + a| < rl / w. For atoms inside the home cell |f_j - f_i| < 1, which gives
@@ -114,6 +113,9 @@ struct NeighborList {
             return std::max(int(std::ceil(x)), int(std::floor(x + spread)));
         };
         const int n0 = nimg(w.x, 0), n1 = nimg(w.y, 1), n2 = nimg(w.z, 2);
+        // The list changes only now that nothing is refused any more. Until it is complete it belongs to no structure.
+        cutoff = rc; skin = skin_;
+        pairs.clear(); ref_pos.clear();
         const int N = int(s.size());
         for (int a = -n0; a <= n0; ++a) for (int b = -n1; b <= n1; ++b) for (int c = -n2; c <= n2; ++c) {
             const Vec3 shift = s.cell.row(0) * a + s.cell.row(1) * b + s.cell.row(2) * c;
