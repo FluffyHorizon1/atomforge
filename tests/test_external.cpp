@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <random>
 #include <string>
 #include <thread>
@@ -172,6 +173,28 @@ static void test_lj() {
     const double sr6 = std::pow(kLJ.sigma / kLJ.rc, 6), shift = 4 * kLJ.epsilon * (sr6 * sr6 - sr6);
     CHECK(std::abs(ev.energy - (-kLJ.epsilon - shift)) < 1e-14, "dimer energy %.15g", ev.energy);
     CHECK(norm(ev.forces[0]) < 1e-14, "dimer force at r_min %.3e", norm(ev.forces[0]));
+
+    // Every parameter is tested on its own, before any is mixed: two negative well depths have a positive mixed one, and
+    // the model used to run with it. A well depth of 1e200 eV is finite, but the mixed one is not.
+    auto refuses = [](const std::function<void(LJParams&)>& set) {
+        LJParams p;
+        set(p);
+        try { LennardJones model({"Ar", "Kr"}, p); } catch (const std::runtime_error& e) {
+            return std::string(e.what()) == "LennardJones: need finite eps > 0, sigma > 0, rc > sigma and mass > 0";
+        }
+        return false;
+    };
+    int refused = 0;
+    for (double bad : {-1.0, 0.0, HUGE_VAL, -HUGE_VAL, std::nan("")})
+        for (const std::function<void(LJParams&)>& set : std::vector<std::function<void(LJParams&)>>{
+                 [bad](LJParams& q) { q.epsilon = bad; }, [bad](LJParams& q) { q.sigma = bad; }, [bad](LJParams& q) { q.rc = bad; }, [bad](LJParams& q) { q.mass = bad; },
+                 [bad](LJParams& q) { q.epsilon_by_species = {bad, bad}; }, [bad](LJParams& q) { q.epsilon_by_species = {0.01, bad}; },
+                 [bad](LJParams& q) { q.sigma_by_species = {bad, bad}; }, [bad](LJParams& q) { q.sigma_by_species = {bad, 3.4}; }})
+            refused += refuses(set);
+    CHECK(refused == 40, "%d of 40 Lennard-Jones parameter sets with a value that is negative, zero or not finite are refused", refused);
+    CHECK(refuses([](LJParams& q) { q.rc = q.sigma; }) && refuses([](LJParams& q) { q.sigma_by_species = {3.4, 9.0}; }) && refuses([](LJParams& q) { q.epsilon = 1e200; }) &&
+          refuses([](LJParams& q) { q.epsilon = 1e-200; }) && !refuses([](LJParams&) {}),
+          "a cutoff that is not above sigma, or a mixed well depth that overflows or vanishes, must be refused, and the defaults must not");
 }
 
 // ---------------------------------------------------------------- bridge vs native

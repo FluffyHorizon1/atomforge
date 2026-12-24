@@ -37,6 +37,9 @@
   superseded runs except on `main` (#62).
 
 ### Fixed
+- Lennard-Jones: `LennardJones` refuses a well depth, σ, cutoff or mass that is negative, zero or not finite, each on its
+  own. Two negative well depths have a positive mixed one, so `lj:-1,3.4,8.5` ran as a well 1 eV deep and was recorded as
+  `eps=-1.000000`.
 - External protocol: a `\u` escape in a worker's reply is read as UTF-8, a surrogate pair as one character and half a
   pair as U+FFFD. Every character outside ASCII used to be read as `?`: a Python worker named `Müller` sends
   `M\u00fcller`, as `json.dumps` writes it, and was recorded as `external:M?ller`. An escape that is not `\u` and four
