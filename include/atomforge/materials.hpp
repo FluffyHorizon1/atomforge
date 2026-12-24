@@ -13,6 +13,7 @@
 //   and are listed in the top-level `placeholders` array. No physics number is invented for them;
 //   the qpuforge default is quoted only under `qpuforge_default_for_reference`.
 #pragma once
+#include "io.hpp"
 #include "search.hpp"
 #include <chrono>
 #include <cmath>
@@ -59,21 +60,8 @@ inline std::string num(double v) {
     o << v;
     return o.str();
 }
-inline std::string str(const std::string& s) {
-    std::string o = "\"";
-    for (unsigned char c : s) {
-        switch (c) {
-            case '"': o += "\\\""; break;
-            case '\\': o += "\\\\"; break;
-            case '\n': o += "\\n"; break;
-            case '\t': o += "\\t"; break;
-            default:
-                if (c < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); o += b; }
-                else o += char(c);   // UTF-8 passes through unchanged
-        }
-    }
-    return o + "\"";
-}
+// A JSON string with its quotes: the escaping is json_escape's (io.hpp), the same as in report.json.
+inline std::string str(const std::string& s) { return "\"" + json_escape(s) + "\""; }
 
 struct CellGeom { double a, b, c, alpha, beta, gamma; };
 inline CellGeom cell_geometry(const Mat3& cell) {

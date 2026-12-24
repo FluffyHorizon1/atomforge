@@ -13,6 +13,19 @@
   superseded runs except on `main` (#62).
 
 ### Fixed
+- `report.json` and the materials sidecar: a name that is not UTF-8, for example from a worker that names itself in
+  Latin-1, was copied into both files byte for byte, so neither was UTF-8 and JSON parsers refused them. Each byte that
+  is not part of a well-formed UTF-8 sequence is now written as `\ufffd`, the replacement character. Both writers use
+  one escaping function, `json_escape`. Output for names that are UTF-8 is unchanged byte for byte (follow-up to #69).
+- `report.json`: a non-finite number was written as `inf` or `nan`, which JSON does not have: `search Cu Au --T inf`
+  gave `"md_T": inf, "md_rms_disp": -nan`. Such a number is now `null`, as it already was in the sidecar. Finite
+  numbers are written as before.
+- Tests: `external_json` also requires the exact escaped spelling of its worker's name in `report.json` (the protocol's
+  reader, which it parsed the report with, accepts raw control characters) and writes to a temporary file of its own;
+  `materials_method` takes the EAM and LJ names from `ZhouEAM::name()` and `LennardJones::name()` instead of copies.
+  `io` checks `json_escape` on every ASCII byte and on both sides of every edge of the UTF-8 byte ranges, the spelling
+  of finite numbers in `report.json`, and its own strict parser on malformed `\u` escapes, raw control characters,
+  unknown escapes and strings that the end of the input cuts off.
 - Materials sidecar: a search through another potential (`--potential lj` or `external:...`) was still described as
   EAM. `atomforge_computed.fidelity` was `classical-eam`, the caveat began "Classical EAM results, not DFT", and the
   placeholders' `reason` named an analytic EAM potential. All three now follow the potential: `classical-lj`,

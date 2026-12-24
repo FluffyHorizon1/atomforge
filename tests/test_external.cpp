@@ -312,13 +312,21 @@ static void test_external_json() {
     CHECK(named.name() == want, "the worker's name was read as '%s'", named.name().c_str());
     SearchResult R; R.A = "Ar"; R.B = "Ar"; R.potential = named.name();
     const char* t = std::getenv("TMPDIR");
-    const std::string report = std::string(t && *t ? t : "/tmp") + "/atomforge-test-named-report.json";
+    std::string report = std::string(t && *t ? t : "/tmp") + "/atomforge-test-named-report-XXXXXX";   // a name of its own: two runs at once do not collide
+    const int fd = ::mkstemp(report.data());
+    CHECK(fd >= 0, "cannot create a temporary file %s", report.c_str());
+    if (fd < 0) return;
+    ::close(fd);
     write_report_json(report, R);
     std::ifstream in(report); std::stringstream text; text << in.rdbuf();
+    std::remove(report.c_str());
+    // The exact line, so that a raw tab or control character fails here: the reader below is the protocol's own, which
+    // is lenient about control characters inside strings.
+    CHECK(text.str().find("  \"potential\": \"external:my \\\"tuned\\\" worker\\\\v2\\t\\u0001\",\n") != std::string::npos,
+          "report.json does not spell that worker's name with its escapes:\n%s", text.str().c_str());
     bool valid = true; json::Value J;
     try { J = json::parse(text.str()); } catch (const ExternalPotentialError& e) { valid = false; std::printf("  %s\n", e.what()); }
     CHECK(valid && J.get("potential") && J.get("potential")->str == want, "report.json with that worker's name is not valid JSON, or the name changed:\n%s", text.str().c_str());
-    std::remove(report.c_str());
 }
 
 // Locale independence: with a decimal-comma locale active, numbers are still written and read with a point. The locale is
