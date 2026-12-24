@@ -281,9 +281,18 @@ def count_density_calls():
 
 
 def blocks_used(calls, nk, block, cycles):
-    """True if every density of an SCF was built from blocks of at most `block` of the mesh's `nk` k-points."""
+    """True if every density of an SCF was built from blocks of at most `block` of the mesh's `nk` k-points.
+
+    Each density is one call of the routine, or ceil(nk / size) calls in blocks of at most size = min(block, nk)
+    k-points. PySCF builds the density of the initial guess, then once in each of the `cycles` cycles, and once more
+    in the extra diagonalisation after convergence (pyscf.scf.hf.kernel, conv_check), so an SCF makes between
+    `cycles` and `cycles` + 2 densities. More calls than ceil(nk / size) * (cycles + 2) mean that the routine was
+    called outside those builds, e.g. counted twice."""
     size = min(block, nk)
-    return bool(calls) and max(calls) <= size and len(calls) >= -(-nk // size) * cycles
+    if not calls or size < 1:
+        return False
+    per_density = -(-nk // size)
+    return (max(calls) <= size and per_density * cycles <= len(calls) <= per_density * (cycles + 2))
 
 
 def cmd_scf():

@@ -45,6 +45,9 @@ def main():
     ap.add_argument("--block", type=int, default=54, help="k-points per block in the blocked run (216 = 4 x 54)")
     ap.add_argument("--child", nargs=3, metavar=("SYSTEM", "POLARISED", "BLOCK"), help=argparse.SUPPRESS)
     o = ap.parse_args()
+    # --child is this script's own whole-mesh run, which passes BLOCK 0; --block is the blocked run's block size.
+    if not o.child and o.block < 1:
+        ap.error("--block must be a positive number of k-points, got %d" % o.block)
     if o.child:
         child(o.child[0], o.child[1] == "1", int(o.child[2]), o.threads)
         return
