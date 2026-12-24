@@ -90,9 +90,13 @@
   `--check BACKEND` exits 77 when a backend's packages are missing.
 - `LennardJones` (`include/atomforge/lj.hpp`): native truncated-and-shifted Lennard-Jones, used to cross-check the bridge.
 - `atomforge relax`: `--potential eam|lj[:eps,sigma,rc]|external:CMD`, `--volume`, `--cell`, `--fmax`,
-  `--elastic`/`--no-elastic`, `--worker-timeout`, `--worker-log`. The default EAM output is unchanged.
+  `--elastic`/`--no-elastic`, `--phonons`, `--phonon-supercell N`, `--worker-timeout S`, `--worker-hello-timeout S`,
+  `--worker-log PATH`. It exits with 1 for usage and argument errors (an unknown option or prototype, a bad value, an
+  extra argument) and with 2 for failures while running (an unsupported element, a worker that fails). The default EAM
+  output is unchanged.
 - `atomforge search --potential eam|lj[:...]|external:CMD` and `binary_search(A, B, pot, opt)`: the whole search through
-  any `Potential`. Also `--volume VA,VB`, `--prototypes`, `--no-ss`, `--no-mc`, and `SearchOptions::volume_per_atom`,
+  any `Potential`. Also `--volume VA,VB`, `--prototypes`, `--no-ss`, `--no-mc`, `--phonons`, `--phonon-supercell N`,
+  `--worker-timeout S`, `--worker-log PATH`, and `SearchOptions::volume_per_atom`,
   `prototypes`, `ss_parents`, `ss_fractions`, `phonons`. `ExternalPotential` refuses concurrent `evaluate()` calls.
 - Finite-displacement phonons (`include/atomforge/phonons.hpp`): force constants, acoustic sum rule, dynamical matrix,
   dynamical stability on the commensurate q grid, reported as `not assessed` when the supercell is too small (Γ only),
@@ -100,7 +104,8 @@
   dynamically stable)`, `UNSTABLE (imaginary phonons)`, `phonons not assessed`), and an additive `screen.phonons` block
   in `report.json` (`assessed`, `asr_violation_eV_A2`, `min_width_A`).
 - CTest groups `external_search`, `phonons`, `phonons_lj`, `phonons_basis`, `phonons_asr` and `phonons_search`.
-- CTest groups `lj`, `external`, `external_relax`, `external_errors` and `external_cli` (`tests/test_external.cpp`).
+- CTest groups `lj`, `external`, `external_relax`, `external_errors`, `external_cli`, `external_json`, `external_locale`
+  and `external_cli_args` (`tests/test_external.cpp`).
 
 ### Fixed
 - `ExternalPotential` waits up to 2 s, not 0.2 s, for the worker's exit once the socket is closed (end of file on
