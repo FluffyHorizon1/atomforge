@@ -522,6 +522,19 @@ static void test_external_errors() {
         expect_error("NaN energy", [&] { evaluate(s, p); }, "not finite");
     }
     {
+        // In the forces, the virial and the stress the message names the entry. The worker is sh and answers one request.
+        Structure one;
+        one.cell = Mat3::diag(4, 4, 4); one.pos = {{0, 0, 0}}; one.species = {0};
+        const struct { const char* what; const char* reply; const char* message; } entries[] = {
+            {"-inf in the forces", R"(\"forces\":[[0,-Infinity,0]],\"virial\":[[0,0,0],[0,0,0],[0,0,0]])", "forces[0] has a non-finite entry"},
+            {"NaN in the virial", R"(\"forces\":[[0,0,0]],\"virial\":[[0,0,0],[0,0,NaN],[0,0,0]])", "virial[1] has a non-finite entry"},
+            {"inf in the stress", R"(\"forces\":[[0,0,0]],\"stress\":[[0,0,0],[0,0,0],[Infinity,0,0]])", "stress[2] has a non-finite entry"}};
+        for (const auto& e : entries) {
+            ExternalPotential p(std::string(R"(sh -c 'read hello; echo "{\"protocol\":1}"; read request; echo "{\"id\":1,\"energy\":-1,)") + e.reply + R"(}"; read rest')", {"Ar"}, with("entry"));
+            expect_error(e.what, [&] { evaluate(one, p); }, e.message);
+        }
+    }
+    {
         ExternalPotential p(lj_command("--fault shape"), {"Ar"}, with("shape"));
         expect_error("too few force vectors", [&] { evaluate(s, p); }, "must have 32 entries, got 31");
     }
