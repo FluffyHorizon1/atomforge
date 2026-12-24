@@ -449,7 +449,7 @@ static void test_eam_warn() {
     }
     CHECK(screened >= 1, "no Ni-Al candidate was screened, so the suffix was not exercised");
 
-    const auto dir = std::filesystem::temp_directory_path() / "atomforge-eam-warn";
+    const auto dir = std::filesystem::temp_directory_path() / ("atomforge-eam-warn-" + std::to_string(::getpid()));   // this process's own
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
     write_report_json((dir / "library.json").string(), R);

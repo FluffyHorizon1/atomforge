@@ -486,7 +486,7 @@ static void test_io_errors() {
     SearchResult R; R.A = "Cu"; R.B = "Au";
     expect_throw([&]{ write_report_json(std::string(bad) + ".json", R); }, "write_report_json");
     // a writable path still succeeds and leaves a file
-    const fs::path ok = fs::temp_directory_path() / "atomforge-a02-ok.POSCAR";
+    const fs::path ok = fs::temp_directory_path() / ("atomforge-a02-ok-" + std::to_string(::getpid()) + ".POSCAR");   // this process's own
     write_poscar(ok.string(), s, els);
     CHECK(fs::file_size(ok) > 0, "successful POSCAR write");
     fs::remove(ok);
