@@ -11,7 +11,7 @@ install:
     external_pyscf, external_mace, nial_results_table, nial_results_scf
 
 Anything else that comes out skipped fails the process. ``--self-test`` checks
-that policy on two small JUnit fixtures and does not read a results file.
+that policy on three small JUnit fixtures and does not read a results file.
 
     python3 tests/check_ctest_skips.py ctest-junit.xml
     python3 tests/check_ctest_skips.py --self-test
@@ -65,7 +65,7 @@ def main(argv):
 
 
 def self_test():
-    """An allow-listed skip passes. A skip of ``lj`` fails. A passing test passes."""
+    """An allow-listed skip passes. A skip of ``external`` fails. A passing test passes."""
     only_backend = """<?xml version="1.0" encoding="UTF-8"?>
 <testsuite tests="1" skipped="1">
   <testcase name="external_pyscf" classname="external_pyscf" time="0.01" status="skipped">
