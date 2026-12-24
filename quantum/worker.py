@@ -6,7 +6,8 @@ ExternalPotential appends to its log file. The protocol is documented in docs/EX
 
     python3 quantum/worker.py lj    [--epsilon EV] [--sigma A] [--rc A] [--mass AMU]
     python3 quantum/worker.py pyscf [--basis gth-szv] [--pseudo gth-pbe] [--xc pbe] [--kpts 2,2,2] [--smearing HA]
-                                    [--conv-tol 1e-9] [--max-cycle 100] [--ke-cutoff HA] [--multigrid]
+                                    [--conv-tol 1e-9] [--max-cycle 100] [--ke-cutoff HA] [--multigrid
+                                    [--multigrid-k-block N]]
                                     [--spin-polarised [--init-polarisation 0.2]] [--threads N]
     python3 quantum/worker.py mace  [--model medium|FILE] [--device cpu] [--threads N]
     python3 quantum/worker.py --check BACKEND     exit 0 if BACKEND can run here, 77 if its packages are missing
@@ -155,6 +156,42 @@ class LJ:
         return {"energy": e, "forces": F, "virial": W}
 
 
+def _block_multigrid_density():
+    """Make PySCF's multigrid density honour `atomforge_k_block` on its integrator: at most that many k-points at once.
+
+    pyscf.pbc.dft.multigrid.multigrid._eval_rhoG holds, for every k-point of the mesh at once, density matrices in
+    the primitive Cartesian Gaussians of each grid level (16 bytes x spins x k-points x primitives x primitives), also
+    when the SCF runs on a symmetry-reduced mesh, which PySCF unfolds for the density. For the 4-atom fcc Ni cell with
+    DZVP on 12x12x12 that did not fit in 14 GB. The density is the plain average over the k-points, with real
+    Gaussians, so the averages of the blocks, weighted by their sizes, add up to the same density to rounding. The
+    function is replaced in PySCF's module once; without `atomforge_k_block` it calls the original unchanged."""
+    import numpy as np
+    from pyscf.pbc.dft.multigrid import multigrid as mg
+    if getattr(mg._eval_rhoG, "atomforge_blocked", False):
+        return
+    whole = mg._eval_rhoG
+
+    def eval_rhoG(mydf, dm_kpts, hermi=1, kpts=np.zeros((1, 3)), deriv=0, *args, **kwargs):
+        block = getattr(mydf, "atomforge_k_block", 0)
+        kpts = np.reshape(kpts, (-1, 3))
+        nk = len(kpts)
+        if not block or nk <= block:
+            return whole(mydf, dm_kpts, hermi, kpts, deriv, *args, **kwargs)
+        dms = np.asarray(dm_kpts)
+        dms = dms.reshape(-1, nk, dms.shape[-2], dms.shape[-1])
+        rho = None
+        for part in np.array_split(np.arange(nk), -(-nk // block)):
+            k0, k1 = int(part[0]), int(part[-1]) + 1
+            one = whole(mydf, dms[:, k0:k1], hermi, kpts[k0:k1], deriv, *args, **kwargs)
+            one *= (k1 - k0) / nk
+            rho = one if rho is None else rho + one
+            one = None
+        return rho
+
+    eval_rhoG.atomforge_blocked = True
+    mg._eval_rhoG = eval_rhoG
+
+
 class PySCF:
     """Periodic Kohn-Sham DFT (PySCF), as in quantum/pyscf_dft_probe.py: GTH pseudopotentials, k-point mesh, Fermi smearing.
 
@@ -188,6 +225,10 @@ class PySCF:
             self.name += ",spin-polarised"
         if o.multigrid:
             self.name += ",multigrid"
+            if o.multigrid_k_block:
+                self.name += ",k-block=%d" % o.multigrid_k_block
+        if o.multigrid_k_block < 0:
+            raise ValueError("pyscf: --multigrid-k-block must not be negative")
         self.name += ")"
         self.cutoff = 0.0
         self.dm = None
@@ -248,6 +289,9 @@ class PySCF:
             # evaluate() puts the standard integrator back for the forces and the stress.
             from pyscf.pbc.dft import multigrid
             ks._numint = multigrid.MultiGridNumInt(cell)
+            if o.multigrid_k_block:
+                ks._numint.atomforge_k_block = o.multigrid_k_block
+                _block_multigrid_density()
         mf = smearing_(ks, sigma=o.smearing, method="fermi")
         nk_dm = int(kpts.nkpts_ibz) if self.kpoint_symmetry else nk       # k-points the density matrix is stored on
         key = (tuple(symbols), bool(o.spin_polarised), self.kpoint_symmetry, nk_dm)
@@ -417,6 +461,9 @@ def build_parser():
                     "(energy within a few 1e-6 Ha per cell of the standard one; 4-14x faster for the orthogonal cells and "
                     "6.5x slower for the 1-atom fcc cell in results/pyscf_multigrid_check.txt); forces and stress use "
                     "the standard one")
+    ap.add_argument("--multigrid-k-block", type=int, default=0, help="pyscf --multigrid: build the density from blocks of at "
+                    "most this many k-points (0: all at once). The memory of PySCF's multigrid density grows with the "
+                    "number of k-points of the full mesh; the blocks add up to the same density")
     ap.add_argument("--spin-polarised", action="store_true", help="pyscf: unrestricted (KUKS) with a polarised initial guess. Needs --smearing > 0; "
                     "magnetic Ni needs 0.005 Ha or less (at the default 0.01 its moment vanishes)")
     ap.add_argument("--init-polarisation", type=float, default=0.2,

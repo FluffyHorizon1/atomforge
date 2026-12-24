@@ -16,9 +16,9 @@ Third-party components
     R. A. Johnson and L. V. Zhigilei, Phys. Rev. B 77, 214108 (2008).
   * quantum/pyscf_dft_probe.py, the pyscf backend of quantum/worker.py and the
     PySCF study and check scripts in quantum/ (nial_pyscf_convergence.py,
-    check_pyscf_multigrid.py, check_pyscf_odd_electrons.py) import PySCF
-    (Apache License 2.0) and NumPy (BSD 3-Clause License), which are not
-    included in this repository.
+    check_pyscf_multigrid.py, check_pyscf_multigrid_kblock.py,
+    check_pyscf_odd_electrons.py) import PySCF (Apache License 2.0) and NumPy
+    (BSD 3-Clause License), which are not included in this repository.
   * The mace backend of quantum/worker.py imports mace-torch (MIT License),
     PyTorch (BSD 3-Clause License) and ASE (GNU LGPL 2.1 or later), which are
     not included in this repository.

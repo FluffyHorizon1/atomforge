@@ -11,12 +11,15 @@ table  Rerun quantum/nial_pyscf_convergence.py --table and diff it against
        (exit 77 without it).
 
 best   Recompute both best estimates and their error bars from the JSON, without
-       calling the printer. Match the table to 5e-5 eV/atom. Every published
-       "-0.ddd ± 0.ddd" in the README, the changelog and docs/EAM_LIMITATIONS.md
-       must be that value rounded to three decimal places. Python only.
+       calling the printer. Match the table to 5e-5 eV/atom, and its cutoff lines
+       (the rows named and the term) to this check's own cutoff rows. Every
+       published "-0.ddd ± 0.ddd" in the README, the changelog and
+       docs/EAM_LIMITATIONS.md must be that value rounded to three decimal places.
+       Python only.
 
-scf    Rerun SZV, 2x2x2, 400 Ha for Ni, Al and NiAl and match the stored
-       energies to 1e-8 Ha. Needs PySCF (exit 77 without it).
+scf    Rerun SZV, 2x2x2, 400 Ha for Ni, Al and NiAl, and for NiAl once more with
+       the density built in blocks of k-points (worker.py --multigrid-k-block),
+       and match the stored energies to 1e-8 Ha. Needs PySCF (exit 77 without it).
 """
 import difflib
 import json
@@ -42,11 +45,21 @@ FORMATION = {"NiAl": (1 / 2, 1 / 8, 1 / 8), "Ni3Al": (1 / 4, 3 / 16, 1 / 16)}
 POLARISED = {"Ni": True, "Al": False, "NiAl": False, "Ni3Al": True}
 # Smearing of the estimate, and the (k, sigma) of the TZV2P - DZVP correction.
 BEST = {"NiAl": (0.005, 6, 0.005), "Ni3Al": (0.0025, 8, 0.0025)}
+# The cutoff rows of each compound: basis, k, sigma, and the cutoffs above 400 Ha that were run.
+CUTOFF_ROWS = {
+    "NiAl": ((DZVP, 6, 0.005, (800.0, 1200.0)), (TZV2P, 6, 0.005, (800.0,))),
+    "Ni3Al": ((DZVP, 6, 0.0025, (800.0, 1200.0)),),
+}
 PHASE = {"NiAl": "B2 NiAl", "Ni3Al": "L1_2 Ni3Al"}
+SHORT = {SZV: "SZV", DZVP: "DZVP", TZVP: "TZVP", TZV2P: "TZV2P"}
 
 # The table prints the estimate with %.4f eV/atom. Half of that last place (1e-4)
 # is 5e-5: a larger gap means the printed digit is not the recomputed value.
 TABLE_TOL_EV = 5e-5
+
+# The table prints each cutoff term with %.2f meV/atom. Half of that last place is
+# 0.005 meV: enough to tell the 0.08 of the DZVP and TZV2P rows from the 0.11 of SZV.
+CUTOFF_TOL_MEV = 0.005
 
 # The study's SCF uses --conv-tol 1e-8 Ha. Each stored energy of a rerun has to
 # agree to that tolerance.
@@ -57,6 +70,7 @@ HEAD = re.compile(
     r"^# (B2 NiAl|L1_2 Ni3Al), sigma \S+ Ha: "
     r"[-+]?\d+\.\d+ [-+]\d+\.\d+ \(TZV2P - DZVP at \d+\^3, \S+ Ha\) = "
     r"(?P<best>[-+]?\d+\.\d+) \+- (?P<bar>\d+\.\d+)$")
+CUTLINE = re.compile(r"^#   cutoff, the largest change from 400 Ha \((?P<rows>.*)\): (?P<mev>\d+\.\d+)$")
 VERSION = re.compile(r"\b(pyscf|numpy|Python) +[0-9][0-9A-Za-z.+-]*")
 
 
@@ -81,31 +95,43 @@ def best_estimates(cache):
 
     Best estimate: DZVP at 10x10x10 plus (TZV2P - DZVP). The bar is the sum of the
     k-mesh step 8 -> 10, the smearing step down by half at 8x8x8, the basis step
-    TZVP -> TZV2P at 6x6x6 and 0.005 Ha, and the cutoff step 400 -> 800 Ha on B2 NiAl
-    (SZV, 2x2x2), the only cutoff row. This is the arithmetic in
-    quantum/nial_pyscf_convergence.py, written out again so the check does not call it.
+    TZVP -> TZV2P at the settings of the correction (6x6x6 and 0.005 Ha for B2 NiAl,
+    8x8x8 and 0.0025 Ha for Ni3Al), and the cutoff term: the largest change of Ef from
+    400 Ha to a higher cutoff in the compound's own cutoff rows. This is the arithmetic
+    in quantum/nial_pyscf_convergence.py, written out again so the check does not call it.
     """
-    cut = [ef_zero(cache, "NiAl", SZV, 2, 0.005, c) for c in (400.0, 800.0)]
     found = []
     for compound, (sigma, kb, sb) in BEST.items():
         terms = {
             "k": (ef_zero(cache, compound, DZVP, 8, sigma), ef_zero(cache, compound, DZVP, 10, sigma)),
             "sigma": (ef_zero(cache, compound, DZVP, 8, sigma), ef_zero(cache, compound, DZVP, 8, sigma / 2)),
-            "basis": (ef_zero(cache, compound, TZVP, 6, 0.005), ef_zero(cache, compound, TZV2P, 6, 0.005)),
-            "cutoff": tuple(cut),
+            "basis": (ef_zero(cache, compound, TZVP, kb, sb), ef_zero(cache, compound, TZV2P, kb, sb)),
         }
+        for basis, k, s, higher in CUTOFF_ROWS[compound]:
+            for cut in higher:
+                terms["cutoff %s k%d s%g c%g" % (basis, k, s, cut)] = (
+                    ef_zero(cache, compound, basis, k, s, 400.0), ef_zero(cache, compound, basis, k, s, cut))
         corr = (ef_zero(cache, compound, DZVP, kb, sb), ef_zero(cache, compound, TZV2P, kb, sb))
         if any(v is None for pair in list(terms.values()) + [corr] for v in pair):
             raise SystemExit("%s: the cache is missing an energy the best estimate needs" % PHASE[compound])
-        steps = [abs(b - a) for a, b in terms.values()]
+        change = {name: abs(b - a) for name, (a, b) in terms.items()}
+        cutoff = max(v for name, v in change.items() if name.startswith("cutoff "))
+        steps = [change["k"], change["sigma"], change["basis"], cutoff]
         correction = corr[1] - corr[0]
         found.append({
             "compound": compound,
             "phase": PHASE[compound],
             "best": terms["k"][1] + correction,
             "bar": sum(steps),
+            "cutoff": cutoff,
         })
     return found
+
+
+def cutoff_rows_text(compound):
+    """The cutoff rows of a compound, worded as the table words them."""
+    return "; ".join("%s at %d^3, %g Ha, to %s Ha" % (SHORT[basis], k, s, " and ".join("%g" % c for c in higher))
+                     for basis, k, s, higher in CUTOFF_ROWS[compound])
 
 
 def pyscf_gate():
@@ -163,12 +189,29 @@ def parse_table(text):
     return found
 
 
+def parse_cutoff_lines(text):
+    """Phase -> (rows as worded, term in meV/atom): the first cutoff line after each best-estimate line."""
+    found = {}
+    phase = None
+    for line in text.splitlines():
+        m = HEAD.match(line)
+        if m:
+            phase = m.group(1)
+            continue
+        m = CUTLINE.match(line)
+        if m and phase is not None and phase not in found:
+            found[phase] = (m.group("rows"), float(m.group("mev")))
+    return found
+
+
 def cmd_best():
     with open(CACHE) as f:
         cache = json.load(f)
     estimates = best_estimates(cache)
     with open(RECORD) as f:
-        table = parse_table(f.read())
+        record = f.read()
+    table = parse_table(record)
+    cutoff_lines = parse_cutoff_lines(record)
     failures = []
     rounded = set()
     for est in estimates:
@@ -187,6 +230,19 @@ def cmd_best():
                             % (phase, got_bar, est["bar"], abs(got_bar - est["bar"]), TABLE_TOL_EV))
         print("%s: recomputed %.6f ± %.6f, table %.4f ± %.4f, published %s ± %s" % (
             phase, est["best"], est["bar"], got_best, got_bar, f"{est['best']:.3f}", f"{est['bar']:.3f}"))
+        # The bar alone cannot check a term far below its last place, so the cutoff line is checked by itself:
+        # the rows it names have to be this check's rows, and its term the one recomputed from them.
+        if phase not in cutoff_lines:
+            failures.append("%s: the results table has no cutoff line" % phase)
+            continue
+        got_rows, got_mev = cutoff_lines[phase]
+        want_rows = cutoff_rows_text(est["compound"])
+        if got_rows != want_rows:
+            failures.append("%s cutoff rows: the table names '%s', this check uses '%s'" % (phase, got_rows, want_rows))
+        if abs(got_mev - est["cutoff"] * 1e3) > CUTOFF_TOL_MEV + 1e-12:
+            failures.append("%s cutoff term: table %.2f, recomputed %.4f meV/atom, |diff| > %g"
+                            % (phase, got_mev, est["cutoff"] * 1e3, CUTOFF_TOL_MEV))
+        print("%s: cutoff term recomputed %.4f meV/atom, table %.2f (%s)" % (phase, est["cutoff"] * 1e3, got_mev, got_rows))
     for rel in DOCS:
         path = os.path.join(ROOT, rel)
         with open(path) as f:
@@ -208,18 +264,51 @@ def cmd_best():
     return 0
 
 
+def count_density_calls():
+    """A list that gets the number of k-points of every call of PySCF's multigrid density routine. Call this before
+    the first SCF: the worker wraps the routine as it finds it, so each of its blocks passes this counter."""
+    import numpy as np
+    from pyscf.pbc.dft.multigrid import multigrid
+    routine = multigrid._eval_rhoG
+    calls = []
+
+    def counted(mydf, dm_kpts, hermi=1, kpts=np.zeros((1, 3)), *args, **kwargs):
+        calls.append(len(np.reshape(kpts, (-1, 3))))
+        return routine(mydf, dm_kpts, hermi, kpts, *args, **kwargs)
+
+    multigrid._eval_rhoG = counted
+    return calls
+
+
+def blocks_used(calls, nk, block, cycles):
+    """True if every density of an SCF was built from blocks of at most `block` of the mesh's `nk` k-points."""
+    size = min(block, nk)
+    return bool(calls) and max(calls) <= size and len(calls) >= -(-nk // size) * cycles
+
+
 def cmd_scf():
     sys.path.insert(0, os.path.join(ROOT, "quantum"))
     import nial_pyscf_convergence as study
     with open(CACHE) as f:
         cache = json.load(f)
-    # The recorded wall times for these three cells add up to about 90 s at 4 threads.
+    # The recorded wall times for these three cells add up to about 90 s at 4 threads. The fourth run is NiAl again
+    # in blocks of 3 of its 8 k-points (3 + 3 + 2). The worker wraps PySCF's density routine for that, so the calls of
+    # the routine are counted: equal energies alone would not show that the blocks were used.
     threads = 4
+    calls = count_density_calls()
     failures = []
-    for system, polarised in (("Ni", True), ("Al", False), ("NiAl", False)):
+    for system, polarised, block in (("Ni", True, study.K_BLOCK), ("Al", False, study.K_BLOCK),
+                                     ("NiAl", False, study.K_BLOCK), ("NiAl", False, 3)):
         kk = key(system, SZV, 2, 0.005, 400.0)
         stored = cache[kk]
+        study.K_BLOCK = block
+        calls.clear()
         info = study.run(system, SZV, 2, 0.005, 400.0, polarised, threads)
+        print("%s: %d cycles, density routine called %d times with at most %d of %d k-points"
+              % (kk, info["cycles"], len(calls), max(calls, default=0), info["nk"]))
+        if not blocks_used(calls, info["nk"], block, info["cycles"]):
+            failures.append("%s: the densities were not built from blocks of at most %d k-points (calls: %s ...)"
+                            % (kk, block, calls[:6]))
         for field in ("e", "f", "e_zero"):
             diff = abs(info[field] - stored[field])
             print("%s %s: rerun %.12f, stored %.12f, |diff| %.3e Ha" % (kk, field, info[field], stored[field], diff))
