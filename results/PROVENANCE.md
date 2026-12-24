@@ -48,9 +48,9 @@ command, commit and host. It ran from 23:37 to 23:59 UTC with `quantum/` unmodif
 system Python and nothing else computing; file edits and git commands ran alongside. An earlier start of the same check,
 stopped after its first case, timed the SCF of B2 NiAl in blocks at 70 s, against 82 s in the record, so the wall
 times are good to about 15%. Commit fcfe263 is a commit of the branch of pull request #71, which a squash-merge does
-not keep in the history of `main`. The check ran `quantum/check_pyscf_multigrid_kblock.py` as it was merged (blob
-ab38d9e74113), with a `quantum/worker.py` (blob 452157eb298e) that differs from the merged one only in the usage lines
-of its docstring.
+not keep in the history of `main`. The check ran `quantum/check_pyscf_multigrid_kblock.py` at blob ab38d9e74113, before
+it refused a `--block` outside 1 to 215, and `quantum/worker.py` at blob 452157eb298e, which differs from the one on
+`main` only in the usage lines of its docstring.
 
 ## `pyscf_odd_electron_check.txt`
 

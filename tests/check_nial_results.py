@@ -17,9 +17,10 @@ best   Recompute both best estimates and their error bars from the JSON, without
        docs/EAM_LIMITATIONS.md must be that value rounded to three decimal places.
        Python only.
 
-scf    Rerun SZV, 2x2x2, 400 Ha for Ni, Al and NiAl, and for NiAl once more with
-       the density built in blocks of k-points (worker.py --multigrid-k-block),
-       and match the stored energies to 1e-8 Ha. Needs PySCF (exit 77 without it).
+scf    Rerun SZV, 2x2x2, 400 Ha for Ni, Al and NiAl and match the stored energies
+       to 1e-8 Ha. Ni, spin-polarised, runs with its density built in blocks of
+       k-points (worker.py --multigrid-k-block), and NiAl both ways. Needs PySCF
+       (exit 77 without it).
 """
 import difflib
 import json
@@ -291,13 +292,14 @@ def cmd_scf():
     import nial_pyscf_convergence as study
     with open(CACHE) as f:
         cache = json.load(f)
-    # The recorded wall times for these three cells add up to about 90 s at 4 threads. The fourth run is NiAl again
-    # in blocks of 3 of its 8 k-points (3 + 3 + 2). The worker wraps PySCF's density routine for that, so the calls of
-    # the routine are counted: equal energies alone would not show that the blocks were used.
+    # The recorded wall times for these three cells add up to about 90 s at 4 threads. A block of 3 splits the 8
+    # k-points into 3 + 3 + 2, with two spins for Ni and one for NiAl; the stored energies are those of the whole mesh.
+    # The worker wraps PySCF's density routine for the blocks, so the calls of the routine are counted: equal energies
+    # alone would not show that the blocks were used.
     threads = 4
     calls = count_density_calls()
     failures = []
-    for system, polarised, block in (("Ni", True, study.K_BLOCK), ("Al", False, study.K_BLOCK),
+    for system, polarised, block in (("Ni", True, 3), ("Al", False, study.K_BLOCK),
                                      ("NiAl", False, study.K_BLOCK), ("NiAl", False, 3)):
         kk = key(system, SZV, 2, 0.005, 400.0)
         stored = cache[kk]

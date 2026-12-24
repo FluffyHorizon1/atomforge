@@ -45,6 +45,8 @@ def main():
     ap.add_argument("--block", type=int, default=54, help="k-points per block in the blocked run (216 = 4 x 54)")
     ap.add_argument("--child", nargs=3, metavar=("SYSTEM", "POLARISED", "BLOCK"), help=argparse.SUPPRESS)
     o = ap.parse_args()
+    if not 0 < o.block < K ** 3:
+        ap.error("--block must be from 1 to %d, fewer than the %d k-points of the mesh" % (K ** 3 - 1, K ** 3))
     if o.child:
         child(o.child[0], o.child[1] == "1", int(o.child[2]), o.threads)
         return
