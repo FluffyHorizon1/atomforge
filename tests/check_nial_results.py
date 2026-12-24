@@ -79,10 +79,12 @@ HEAD = re.compile(
     r"^# (B2 NiAl|L1_2 Ni3Al), sigma \S+ Ha: "
     r"[-+]?\d+\.\d+ at (?P<mesh>\d+)\^3 [-+]\d+\.\d+ \(TZV2P - DZVP at \d+\^3, \S+ Ha\) = "
     r"(?P<best>[-+]?\d+\.\d+) \+- (?P<bar>\d+\.\d+)$")
+# These two patterns accept only the number of decimals the script prints, which the tolerances above assume. A line
+# in another format counts as missing.
 KLINE = re.compile(
-    r"^#   k-mesh, the larger of (?P<first>\d+\.\d+) \((?P<a>\d+)->(?P<b>\d+)\) "
-    r"and (?P<second>\d+\.\d+) \((?P<c>\d+)->(?P<d>\d+)\): (?P<mev>\d+\.\d+)$")
-CUTLINE = re.compile(r"^#   cutoff, the largest change from 400 Ha \((?P<rows>.*)\): (?P<mev>\d+\.\d+)$")
+    r"^#   k-mesh, the larger of (?P<first>\d+\.\d\d) \((?P<a>\d+)->(?P<b>\d+)\) "
+    r"and (?P<second>\d+\.\d\d) \((?P<c>\d+)->(?P<d>\d+)\): (?P<mev>\d+\.\d)$")
+CUTLINE = re.compile(r"^#   cutoff, the largest change from 400 Ha \((?P<rows>.*)\): (?P<mev>\d+\.\d\d)$")
 VERSION = re.compile(r"\b(pyscf|numpy|Python) +[0-9][0-9A-Za-z.+-]*")
 
 

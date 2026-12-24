@@ -161,12 +161,12 @@ def table(name, points, cache, path, threads, compute, compound="NiAl"):
     for basis, k, sigma, cut in points:
         r = {s: need(s, basis, k, sigma, cut, POLARISED[s], cache, path, threads, compute) for s in ("Ni", "Al", compound)}
         cuts = "auto" if cut is None else "%g" % cut
-        if any(v is None for v in r.values()):
-            print("%-19s %2d %7g %6s   (not computed)" % (basis, k, sigma, cuts))
-            continue
-        bad = [s for s, v in r.items() if "error" in v]
+        bad = [s for s, v in r.items() if v and "error" in v]
         if bad:
             print("%-19s %2d %7g %6s   failed: %s" % (basis, k, sigma, cuts, "; ".join("%s: %s" % (s, r[s]["error"]) for s in bad)))
+            continue
+        if any(v is None for v in r.values()):
+            print("%-19s %2d %7g %6s   (not computed)" % (basis, k, sigma, cuts))
             continue
         ef = (r[compound]["f"] * wc - r["Ni"]["f"] * wn - r["Al"]["f"] * wa) * ev
         ez = (r[compound]["e_zero"] * wc - r["Ni"]["e_zero"] * wn - r["Al"]["e_zero"] * wa) * ev
