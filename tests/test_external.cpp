@@ -11,6 +11,7 @@
 #include "atomforge/atomforge.hpp"
 #include "atomforge/external.hpp"
 #include "atomforge/lj.hpp"
+#include "json_mini.hpp"
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
@@ -301,14 +302,77 @@ static void test_external_json() {
     CHECK(rejects("[1.5.2]") && rejects("[01x]"), "malformed numbers must be rejected");
     CHECK(json::num(0.1) == "0.1" && json::parse("[" + json::num(1.0 / 3) + "]").arr[0].num == 1.0 / 3, "round trip of doubles");
 
+    // A \u escape is read as UTF-8, whatever its length, and a surrogate pair as one character. Python's json.dumps
+    // writes every character outside ASCII as such an escape, so this is how a Python worker's name and messages arrive.
+    auto str = [](const std::string& t) { return json::parse(t).str; };
+    const std::string fffd = "\xef\xbf\xbd";   // U+FFFD
+    CHECK(str("\"\\u0041\\u00fc\\u20AC\\ud83d\\ude00\"") == "A\xc3\xbc\xe2\x82\xac\xf0\x9f\x98\x80" && str("\"a\\u0000b\"") == std::string("a\0b", 3),
+          "\\u escapes must be read as UTF-8");
+    CHECK(str("\"\\u007f\\u0080\\u07ff\\u0800\\uffff\\ud800\\udc00\\udbff\\udfff\"") == "\x7f\xc2\x80\xdf\xbf\xe0\xa0\x80\xef\xbf\xbf\xf0\x90\x80\x80\xf4\x8f\xbf\xbf",
+          "\\u escapes at both ends of each UTF-8 length");
+    // half a pair is no character: U+FFFD, and what follows it is read on its own
+    CHECK(str("\"\\ud83d\"") == fffd && str("\"\\ude00\"") == fffd && str("\"\\ud83dx\"") == fffd + "x" && str("\"\\ud83d\\u0041\"") == fffd + "A" &&
+          str("\"\\ud83d\\n\"") == fffd + "\n" && str("\"\\ude00\\ud83d\"") == fffd + fffd && str("\"\\ud83d\\ud83d\\ude00\"") == fffd + "\xf0\x9f\x98\x80",
+          "half a surrogate pair must be read as U+FFFD");
+    // just outside either half: the character before the high half, two low halves, two high halves, the one after the low half
+    CHECK(str("\"\\ud7ff\\udc00\"") == "\xed\x9f\xbf" + fffd && str("\"\\udc00\\udc00\"") == fffd + fffd && str("\"\\ud800\\udbff\"") == fffd + fffd &&
+          str("\"\\udbff\\ue000\"") == fffd + "\xee\x80\x80", "only a high half followed by a low half is a pair");
+    auto why = [](const std::string& t) -> std::string { try { (void)json::parse(t); } catch (const ExternalPotentialError& e) { return e.what(); } return "(accepted)"; };
+    auto bad_u = [&](const std::string& t) { return why(t).find("malformed JSON from worker (bad \\u escape at byte ") != std::string::npos; };
+    CHECK(bad_u("\"\\u12\"") && bad_u("\"\\uzzzz\"") && bad_u("\"\\u00g1\"") && bad_u("\"\\u\"") && bad_u("\"\\u00") && bad_u("\"\\ud83d\\uzz00\"") &&
+          bad_u("\"\\ud83d\\u\"") && bad_u("\"\\ud83d\\u12\"") && rejects("\"\\U0041\""), "a malformed \\u escape must be rejected");
+    // what a number parser would let through: a sign, a blank or a 0x in place of a digit
+    CHECK(bad_u("\"\\u+041\"") && bad_u("\"\\u-001\"") && bad_u("\"\\u 12b\"") && bad_u("\"\\u0x41\""), "a \\u escape takes four hex digits and nothing else");
+    CHECK(bad_u(std::string("\"\\u00\0" "1\"", 8)) && bad_u("[\"\\u12\",\"]"), "a NUL or the closing quote among the four digits must be rejected");
+    // the characters next to 0-9, A-F and a-f in ASCII
+    CHECK(bad_u("\"\\u00/1\"") && bad_u("\"\\u00:1\"") && bad_u("\"\\u00@1\"") && bad_u("\"\\u00G1\"") && bad_u("\"\\u00`1\"") && bad_u("\"\\u00g1\""),
+          "a character next to the hex digits must be rejected");
+    // The rest of the string reader, which the escapes above share: the two-character escapes, what is no escape at all,
+    // and bytes outside escapes, which are kept as they are (raw UTF-8, a byte that is not UTF-8, a raw tab, 0x01 and DEL).
+    CHECK(str("\"\\/\\b\\f\\n\\r\\t\\\"\\\\\"") == "/\b\f\n\r\t\"\\", "the two-character escapes");
+    CHECK(rejects("\"\\q\"") && rejects("\"\\a\"") && rejects("\"\\x41\"") && rejects("\"\\'\"") && rejects("\"\\ \"") && rejects("\"abc") && rejects("\"abc\\") &&
+          rejects("\"abc\\\"") && why("\"abc").find("unterminated string") != std::string::npos && why("[\"abc\\\"").find("unterminated string") != std::string::npos,
+          "an unknown escape, or a string without its end, must be rejected");
+    CHECK(str("\"M\xc3\xbcller \xf0\x9f\x98\x80 M\xfcller \xff\t\x01\x7f\"") == "M\xc3\xbcller \xf0\x9f\x98\x80 M\xfcller \xff\t\x01\x7f", "bytes outside escapes must be kept as they are");
+    CHECK(json::parse("{\"\\u00e9\":1,\"?\":2}").obj.size() == 2 && json::parse("{\"\\u0061\":7}").get("a"), "an escaped key must be the key it spells");
+    {   // every escape of four digits against the tests' own reader, and pairs from the edges of both halves by decoding the result
+        int wrong = 0;
+        char t[32];
+        for (unsigned cp = 0; cp < 0x10000; ++cp) {
+            std::snprintf(t, sizeof t, "\"\\u%04x\"", cp);
+            const std::string got = str(t);
+            const bool surrogate = cp >= 0xD800 && cp <= 0xDFFF;
+            wrong += !(mini_json::is_utf8(got) && got == (surrogate ? fffd : mini_json::parse(t).s));
+            std::snprintf(t, sizeof t, "\"\\u%04X\"", cp);   // the same digits in capitals
+            wrong += str(t) != got;
+        }
+        CHECK(wrong == 0, "%d of the 65536 four-digit escapes are read wrongly, in small or in capital digits", wrong);
+        int pairs = 0;
+        wrong = 0;
+        for (unsigned hi = 0xD800; hi <= 0xDBFF; ++hi)
+            for (unsigned lo = 0xDC00; lo <= 0xDFFF; ++lo) {
+                if (hi > 0xD801 && hi < 0xDBFE && lo > 0xDC01 && lo < 0xDFFE) continue;   // the edges of either half
+                std::snprintf(t, sizeof t, "\"\\u%04x\\u%04x\"", hi, lo);
+                const std::string got = str(t);
+                auto b = [&](int k) { return unsigned(static_cast<unsigned char>(got[std::size_t(k)])); };
+                ++pairs;
+                wrong += !(got.size() == 4 && mini_json::is_utf8(got) &&
+                           (((b(0) & 7u) << 18) | ((b(1) & 0x3Fu) << 12) | ((b(2) & 0x3Fu) << 6) | (b(3) & 0x3Fu)) == 0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00));
+            }
+        CHECK(pairs == 4 * 1024 + 4 * 1024 - 16 && wrong == 0, "%d of %d surrogate pairs are read wrongly", wrong, pairs);
+    }
+
     // A worker names itself in its handshake, and that name goes into report.json as "potential". A name with a quote, a
     // backslash, a tab and a control character must come out escaped: the report used to be invalid JSON. The worker is
     // sh: it reads the hello, prints one line (\042 is a quote and \134 a backslash to printf) and waits for end of input:
-    //   {"protocol":1,"name":"my \"tuned\" worker\\v2\t\u0001","masses":[39.948]}
-    ExternalOptions o; o.log_path = log_path("named"); o.hello_timeout_s = 20;
-    ExternalPotential named(R"(sh -c 'read hello; printf "{\042protocol\042:1,\042name\042:\042my \134\042tuned\134\042 worker\134\134v2\134t\134u0001\042,\042masses\042:[39.948]}\n"; read rest')",
+    // The name ends in two characters that are not ASCII, written as a Python worker writes them:
+    //   {"protocol":1,"name":"my \"tuned\" worker\\v2\t\u0001 M\u00fcller \ud83d\ude00","masses":[39.948]}
+    // It then answers the first request with an error text written the same way:
+    //   {"id":1,"error":"\u00e9nergie non converg\u00e9e \ud83d\ude00"}
+    ExternalOptions o; o.log_path = log_path("named"); o.hello_timeout_s = 20; o.eval_timeout_s = 20;
+    ExternalPotential named(R"(sh -c 'read hello; printf "{\042protocol\042:1,\042name\042:\042my \134\042tuned\134\042 worker\134\134v2\134t\134u0001 M\134u00fcller \134ud83d\134ude00\042,\042masses\042:[39.948]}\n"; read request; printf "{\042id\042:1,\042error\042:\042\134u00e9nergie non converg\134u00e9e \134ud83d\134ude00\042}\n"; read rest')",
                             {"Ar"}, o);
-    const std::string want = "external:my \"tuned\" worker\\v2\t\x01";
+    const std::string want = "external:my \"tuned\" worker\\v2\t\x01 M\xc3\xbcller \xf0\x9f\x98\x80";
     CHECK(named.name() == want, "the worker's name was read as '%s'", named.name().c_str());
     SearchResult R; R.A = "Ar"; R.B = "Ar"; R.potential = named.name();
     const char* t = std::getenv("TMPDIR");
@@ -322,11 +386,18 @@ static void test_external_json() {
     std::remove(report.c_str());
     // The exact line, so that a raw tab or control character fails here: the reader below is the protocol's own, which
     // is lenient about control characters inside strings.
-    CHECK(text.str().find("  \"potential\": \"external:my \\\"tuned\\\" worker\\\\v2\\t\\u0001\",\n") != std::string::npos,
+    CHECK(text.str().find("  \"potential\": \"external:my \\\"tuned\\\" worker\\\\v2\\t\\u0001 M\xc3\xbcller \xf0\x9f\x98\x80\",\n") != std::string::npos,
           "report.json does not spell that worker's name with its escapes:\n%s", text.str().c_str());
     bool valid = true; json::Value J;
     try { J = json::parse(text.str()); } catch (const ExternalPotentialError& e) { valid = false; std::printf("  %s\n", e.what()); }
     CHECK(valid && J.get("potential") && J.get("potential")->str == want, "report.json with that worker's name is not valid JSON, or the name changed:\n%s", text.str().c_str());
+
+    // The worker's error text reaches the exception with its characters, and a worker-side error leaves the worker in use.
+    bool threw = false; std::string msg;
+    try { evaluate(fcc_rattled(8), named); } catch (const ExternalPotentialError& e) { threw = true; msg = e.what(); }
+    CHECK(threw && msg.find("worker reported an error: \xc3\xa9nergie non converg\xc3\xa9" "e \xf0\x9f\x98\x80") != std::string::npos,
+          "the worker's error text was read as '%s'", msg.c_str());
+    CHECK(named.alive(), "a worker-side error must not stop the worker");
 }
 
 // Locale independence: with a decimal-comma locale active, numbers are still written and read with a point. The locale is

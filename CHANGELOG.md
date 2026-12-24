@@ -37,6 +37,11 @@
   superseded runs except on `main` (#62).
 
 ### Fixed
+- External protocol: a `\u` escape in a worker's reply is read as UTF-8, a surrogate pair as one character and half a
+  pair as U+FFFD. Every character outside ASCII used to be read as `?`: a Python worker named `Müller` sends
+  `M\u00fcller`, as `json.dumps` writes it, and was recorded as `external:M?ller`. An escape that is not `\u` and four
+  hex digits is now a protocol error; `\uzzzz` used to be read as a NUL byte and `\u0x41` as `A`. The text of a
+  worker's error message is read the same way.
 - `report.json` and the materials sidecar: a name that is not UTF-8, for example from a worker that names itself in
   Latin-1, was copied into both files byte for byte, so neither was UTF-8 and JSON parsers refused them. Each byte that
   is not part of a well-formed UTF-8 sequence is now written as `\ufffd`, the replacement character. Both writers use
