@@ -1,7 +1,7 @@
 # What the built-in EAM cannot do
 
 atomforge's built-in energy model is the Zhou–Johnson–Wadley (2004) embedded-atom method (`include/atomforge/potential.hpp`,
-parameters in `include/atomforge/zhou04_params.hpp`, generated from the LAMMPS EAM database). It is fast and it gets
+parameters in `include/atomforge/zhou04_params.hpp`, generated from `tools/zhou04_paper_params.csv`). It is fast and it gets
 elemental metals and weakly-bonded alloys qualitatively right. This page states where it does not, with the numbers, so
 that the DFT / `ExternalPotential` work has an explicit baseline to beat rather than a footnote to find. Everything here is
 software screening; nothing on it is a fabrication claim.
