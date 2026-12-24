@@ -72,7 +72,7 @@ inline ForceConstants force_constants(const Structure& cell, const Potential& po
     FC.mass.resize(Np);
     for (std::size_t i = 0; i < Np; ++i) {
         FC.mass[i] = pot.mass(cell.species[i]);
-        FC.finite = FC.finite && FC.mass[i] > 0 && std::isfinite(FC.mass[i]);   // an infinite mass gives every mode the frequency 0
+        FC.finite = FC.finite && FC.mass[i] > 0 && std::isfinite(FC.mass[i]);   // an infinite mass gives the modes of its atoms the frequency 0
     }
     FC.phi.assign(3 * Np * 3 * Ns, 0.0);
     NeighborList nl;

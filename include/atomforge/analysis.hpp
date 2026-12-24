@@ -175,7 +175,7 @@ struct ThermalCheck {
 
 // Heat to T, then quench and compare to the starting relaxed structure. A run whose numbers do not stay finite (an
 // absurd temperature, a potential that returns NaN) says nothing about the structure: `finite` and `retained` are false,
-// and the numbers that could not be computed are NaN.
+// and the numbers that could not be computed are not finite.
 inline ThermalCheck thermal_check(const Structure& relaxed, const Potential& pot, double T, int steps = 3000, unsigned seed = 7) {
     ThermalCheck C; C.T = T;
     // use a supercell with >= ~100 atoms so thermal fluctuations are meaningful
