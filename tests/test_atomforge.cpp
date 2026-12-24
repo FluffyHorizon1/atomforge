@@ -65,7 +65,7 @@ static void test_forces() {
     ZhouEAM pot({"Cu", "Au"});
     struct Case { const char* name; Structure s; };
     const Case cases[] = {{"fcc Cu 2x2x1 (16 atoms, rattled)", rattled("A1", 2, 2, 1, 3.61, 0.08, 1)},
-                          {"L1_2 CuAu3 2x1x1 (8 atoms, rattled)", rattled("L1_2", 2, 1, 1, 3.75, 0.08, 2)},
+                          {"L1_2 Cu3Au 2x1x1 (8 atoms, rattled)", rattled("L1_2", 2, 1, 1, 3.75, 0.08, 2)},
                           {"L1_1 CuAu triclinic 2x2x2 (16 atoms, rattled)", rattled("L1_1", 2, 2, 2, 3.75, 0.06, 3)}};
     const double h = 1e-4;
     for (const auto& c : cases) {
@@ -283,7 +283,7 @@ static void test_relax() {
         RelaxOptions fixed; fixed.cell = CellMode::Fixed; fixed.fmax = 1e-4;
         const auto rf = relax(s, pot, fixed);
         const double fres = max_force(evaluate(rf.s, pot).forces);
-        std::printf("  L1_2 CuAu3 rattled, fixed cell: E %.5f -> %.5f eV, %d steps, residual max|F| = %.2e eV/A\n", e0, rf.energy, rf.steps, fres);
+        std::printf("  L1_2 Cu3Au rattled, fixed cell: E %.5f -> %.5f eV, %d steps, residual max|F| = %.2e eV/A\n", e0, rf.energy, rf.steps, fres);
         CHECK(rf.converged, "fixed-cell relax did not converge");
         CHECK(rf.energy < e0 - 1e-3, "no energy decrease");
         CHECK(fres < 1.5e-4, "independent force check: max|F| = %.3e after relax to 1e-4", fres);
@@ -297,7 +297,7 @@ static void test_relax() {
         }
         CHECK(std::abs(dmin - a / std::sqrt(2.0)) < 1e-3, "nearest-neighbour distance %.5f, expected %.5f", dmin, a / std::sqrt(2.0));
         const auto rc = relax(rf.s, pot);
-        std::printf("  L1_2 CuAu3 full cell:  a=%.5f A (expt/paper-quoted 3.750), E=%.5f eV/atom, %d steps, converged=%d\n", std::cbrt(rc.s.volume()),
+        std::printf("  L1_2 Cu3Au full cell:  a=%.5f A (expt/paper-quoted 3.750), E=%.5f eV/atom, %d steps, converged=%d\n", std::cbrt(rc.s.volume()),
                     rc.energy / rc.s.size(), rc.steps, rc.converged);
         CHECK(rc.converged, "full relax did not converge");
         CHECK(std::abs(std::cbrt(rc.s.volume()) - 3.750) < 0.02, "Cu3Au-type a = %.4f", std::cbrt(rc.s.volume()));
