@@ -229,6 +229,8 @@ class PySCF:
                 self.name += ",k-block=%d" % o.multigrid_k_block
         if o.multigrid_k_block < 0:
             raise ValueError("pyscf: --multigrid-k-block must not be negative")
+        if o.multigrid_k_block and not o.multigrid:
+            raise ValueError("pyscf: --multigrid-k-block needs --multigrid (without it the blocks would be ignored)")
         self.name += ")"
         self.cutoff = 0.0
         self.dm = None

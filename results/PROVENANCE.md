@@ -46,11 +46,12 @@ arithmetic ran alongside.
 The unedited output of `python3 quantum/check_pyscf_multigrid_kblock.py --threads 4`, whose header gives the date,
 command, commit and host. It ran from 23:37 to 23:59 UTC with `quantum/` unmodified, in a second worktree, with the
 system Python and nothing else computing; file edits and git commands ran alongside. An earlier start of the same check,
-stopped after its first case, timed the SCF of B2 NiAl in blocks at 70 s, against 82 s in the record, so the wall
-times are good to about 15%. Commit fcfe263 is a commit of the branch of pull request #71, which a squash-merge does
-not keep in the history of `main`. The check ran `quantum/check_pyscf_multigrid_kblock.py` at blob ab38d9e74113, before
-it refused a `--block` outside 1 to 215, and `quantum/worker.py` at blob 452157eb298e, which differs from the one on
-`main` only in the usage lines of its docstring.
+stopped after its first case, timed the SCF of B2 NiAl in blocks at 70 s, against 82 s in the record, so the wall times
+are good to about 15%. Commit fcfe263 is a commit of the branch of pull request #71, which a squash-merge does not keep
+in the history of `main`. The check ran `quantum/check_pyscf_multigrid_kblock.py` at blob ab38d9e74113, before it
+refused a `--block` outside 1 to 215, and `quantum/worker.py` at blob 452157eb298e, which differs from the one merged
+with pull request #71 only in the usage lines of its docstring. The worker has since learnt to refuse
+`--multigrid-k-block` without `--multigrid`, a combination the check does not use.
 
 ## `pyscf_odd_electron_check.txt`
 

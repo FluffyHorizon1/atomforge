@@ -202,6 +202,16 @@ if(ATOMFORGE_BUILD_TESTS)
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
+# Post-merge follow-ups of #71: --block of quantum/check_pyscf_multigrid_kblock.py, --multigrid-k-block without
+# --multigrid in quantum/worker.py, and the upper bound of blocks_used() in tests/check_nial_results.py. Needs only
+# Python; without the pyscf module the worker checks are left out. The plain ctest jobs run it, and the pyscf job,
+# which installs pyscf and runs only the tests labelled pyscf, runs it too, so the worker checks are not left out in CI.
+if(ATOMFORGE_BUILD_TESTS)
+  add_test(NAME multigrid_kblock_options COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_multigrid_kblock.py)
+  set_tests_properties(multigrid_kblock_options PROPERTIES LABELS "unit;qa;pyscf" TIMEOUT 120
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+endif()
+
 # #52: the skip allow-list itself. Runs in every job that executes plain ctest.
 # A missing python3 fails the test (no SKIP_RETURN_CODE), which is the point.
 if(ATOMFORGE_BUILD_TESTS)
