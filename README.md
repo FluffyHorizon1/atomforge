@@ -66,8 +66,12 @@ bash tools/qpuforge_crosscheck.sh build/atomforge ../qpuforge/build/qpuforge ../
 ## Energy model
 
 The Zhou–Johnson–Wadley analytic EAM (Phys. Rev. B 69, 144113, 2004) covers 17 metals: Cu Ag Au Ni Pd Pt Al Pb Fe
-Mo Ta W Cr Mg Co Ti Zr. Alloy cross terms come from the paper's mixing rule. Parameters were generated from the
-LAMMPS `tools/eam_database` table (GPL-2.0), see `tools/gen_params.py`. Forces and virial are analytic and are checked
+Mo Ta W Cr Mg Co Ti Zr. Alloy cross terms come from the paper's mixing rule. Parameter values are recorded in
+`tools/zhou04_paper_params.csv` (Cr from Lin et al., Phys. Rev. B 77, 214108, 2008) and generated into
+`include/atomforge/zhou04_params.hpp` by `tools/gen_params.py`. That table is not a copy of the LAMMPS
+`tools/eam_database/EAM_code` listing, which LAMMPS distributes under GPL-2.0 and which this repository does not
+contain. `python3 tools/gen_params.py --fetch-lammps` downloads that listing to a temporary directory and compares
+the numbers; it does not add the file to the tree. Forces and virial are analytic and are checked
 against central finite differences of the energy and of the strain in `ctest` (worst errors about 8e-9 eV/Å and 4e-8 eV
 on rattled Cu/Au cells, including a triclinic one). The `Potential` interface is abstract, so an ML potential or a
 DFT backend can replace the EAM without touching the search, relaxation, hull or stability code.

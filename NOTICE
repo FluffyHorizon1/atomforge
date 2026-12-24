@@ -7,13 +7,21 @@ SPDX-License-Identifier: LicenseRef-SCS-Proprietary-1.0
 
 Third-party components
 ----------------------
-  * tools/EAM_code.zhou04 is a copy of tools/eam_database/EAM_code from LAMMPS
-    (https://www.lammps.org), distributed under the GNU General Public Licence
-    version 2. That file is licensed under GPL-2.0, not under the SCS licence.
-  * include/atomforge/zhou04_params.hpp holds parameter values generated from that
-    table. The values are those published by X. W. Zhou, R. A. Johnson and
-    H. N. G. Wadley, Phys. Rev. B 69, 144113 (2004), with Cr from Z. Lin,
-    R. A. Johnson and L. V. Zhigilei, Phys. Rev. B 77, 214108 (2008).
+  * tools/zhou04_paper_params.csv and include/atomforge/zhou04_params.hpp record
+    the numerical parameters of the Zhou–Johnson–Wadley analytic EAM. Cu, Ag, Au,
+    Ni, Pd, Pt, Al, Pb, Fe, Mo, Ta, W, Mg, Co, Ti and Zr are the values published
+    by X. W. Zhou, R. A. Johnson and H. N. G. Wadley, Phys. Rev. B 69, 144113
+    (2004). Cr is from Z. Lin, R. A. Johnson and L. V. Zhigilei, Phys. Rev. B 77,
+    214108 (2008). fitted_ground_state is atomforge's label for the elemental
+    ground state used by `atomforge validate`. The header is generated from the
+    CSV by tools/gen_params.py. These files are atomforge's own table and
+    generated header: they are not a copy of LAMMPS source and they do not
+    include the GPL-2.0 licence text. LAMMPS distributes a listing of the same
+    potential parameters as tools/eam_database/EAM_code under GPL-2.0
+    (https://www.lammps.org, https://github.com/lammps/lammps). That file is not
+    in this repository. tools/gen_params.py --fetch-lammps downloads it to a
+    temporary directory and compares numeric tokens; it does not add the file
+    to the tree.
   * quantum/pyscf_dft_probe.py, the pyscf backend of quantum/worker.py and the
     PySCF study and check scripts in quantum/ (nial_pyscf_convergence.py,
     check_pyscf_multigrid.py, check_pyscf_multigrid_kblock.py,

@@ -223,3 +223,11 @@ if(ATOMFORGE_BUILD_TESTS)
   set_tests_properties(ctest_skip_policy PROPERTIES LABELS "unit;ci" TIMEOUT 30
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
+
+# The Zhou04 parameter header is generated from tools/zhou04_paper_params.csv, and the
+# GPL-2.0 LAMMPS EAM_code listing must not be committed back. Python only; no network.
+if(ATOMFORGE_BUILD_TESTS)
+  add_test(NAME zhou04_params_table COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_params.py --check)
+  set_tests_properties(zhou04_params_table PROPERTIES LABELS "unit;qa" TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+endif()
