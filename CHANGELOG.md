@@ -35,6 +35,14 @@
   `json_escape` passed control characters through, so a worker that named itself with a quote, a backslash or a control
   character in its handshake gave a report that was not valid JSON. Control characters become `\n`, `\t` or `\u00XX`.
   A report whose strings need no escaping is unchanged byte for byte.
+- Tests and docs: `eam_nial` compares all ten ordered prototypes of `results/NiAl/report.json` with a fresh computation.
+  It compared B2 NiAl only, while the README, `docs/EAM_LIMITATIONS.md` and the test's own header said that the file was
+  checked. The record's solid-solution and Monte Carlo entries stay unchecked, and the three now say so and why: the test
+  does not compute them, and the Monte Carlo entries depend on the build. The record is from a `-march=native` build,
+  which reproduces it byte for byte; without that flag MC-bcc NiAl₃, the deepest hull point, comes out at −11.2 instead
+  of −10.4 meV/atom. `results/PROVENANCE.md` gives the reconstructed command and build of `NiAl_run.txt`, `CuAu_run.txt`
+  and `CuAg_run.txt` and how they were verified. The test's failure message no longer names a "PROVENANCE command" that
+  was not there, and the "test to invert" paragraph of `docs/EAM_LIMITATIONS.md` now says only what a failure means.
 - Tests: the CLI helper in `tests/test_eam_limits.cpp` now kills the CLI at its deadline (60 s until the known-failure
   line, else 180 s). The child runs in its own process group; at the deadline the group is SIGKILLed and the child is
   reaped, so a hung CLI cannot outlive the test, and the check fails with a timeout message. A child that closes stdout

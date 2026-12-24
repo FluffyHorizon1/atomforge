@@ -27,9 +27,9 @@ import tempfile
 # Each of these is named in results/PROVENANCE.md. Do not add a file to hide a
 # new record.
 ALLOW_HEADER = {
-    "CuAg_run.txt": "search log; no date, command, commit or host in the file",
-    "CuAu_run.txt": "search log; no date, command, commit or host in the file",
-    "NiAl_run.txt": "search log; no date, command, commit or host in the file",
+    "CuAg_run.txt": "search log; no date, command, commit or host; PROVENANCE.md records the reconstructed command and build",
+    "CuAu_run.txt": "search log; no date, command, commit or host; PROVENANCE.md records the reconstructed command and build",
+    "NiAl_run.txt": "search log; no date, command, commit or host; PROVENANCE.md records the reconstructed command and build",
     "NiAl_pyscf_convergence.json": "SCF cache; the sibling .txt carries the provenance.py header",
     "pyscf_bridge_fd_log.txt": "command and core count only; no date or commit in the file",
     "pyscf_multigrid_check.txt": "versions and core count; PROVENANCE.md records the missing date, command and commit",
