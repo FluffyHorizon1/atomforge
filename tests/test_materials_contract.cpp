@@ -111,6 +111,11 @@ static void test_schema() {
     CHECK(std::abs(ord.path("elastic_GPa.C44").n - 76.125) < 1e-12);
     CHECK(ord.path("elastic_GPa.born_stable").b);
     CHECK(!c.at("hull_phases").a[0].has("elastic_GPa"));   // unscreened phases carry no elastic block
+    // elastic constants without a result: null, and no word on Born stability, where "false" would be one
+    SearchResult R = synthetic();
+    for (Candidate& k : R.candidates) if (k.screened) { k.elastic.finite = k.elastic.mechanically_stable = false; k.elastic.C[3][3] = std::nan(""); k.verdict = "NOT ASSESSED (the elastic constants are not finite)"; }
+    const Value none = parsed(R).path("atomforge_computed.hull_phases").a[1];
+    CHECK(none.path("elastic_GPa.C44").type == Value::Null && none.path("elastic_GPa.born_stable").type == Value::Null && none.at("verdict").s == "NOT ASSESSED (the elastic constants are not finite)");
 }
 
 static void test_placeholders() {

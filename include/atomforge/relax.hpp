@@ -4,6 +4,8 @@
 // X = c*D with c = N, generalized cell force G = -(W + pV I) D^-T / c (W = virial dE/d eps).
 #pragma once
 #include "potential.hpp"
+#include <cmath>
+#include <limits>
 #include <vector>
 
 namespace atomforge {
@@ -25,6 +27,7 @@ struct RelaxResult {
     int steps{0};
     bool converged{false};
     Mat3 stress_GPa;            // W/V converted; tensile positive
+    bool finite{true};          // false: it met a number that is not finite and stopped there; energy, enthalpy and stress are NaN
 };
 
 inline RelaxResult relax(Structure s, const Potential& pot, const RelaxOptions& opt = {}) {
@@ -46,8 +49,10 @@ inline RelaxResult relax(Structure s, const Potential& pot, const RelaxOptions& 
     };
     EvalResult ev;
     double H = 0;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
     auto compute = [&]() {
         apply();
+        if (!s.finite()) { H = nan; return; }   // a step that left the numbers: there is nothing to evaluate
         ev = pot.evaluate(s, nl);
         const double V = s.volume();
         H = ev.energy + p * V;
@@ -66,6 +71,14 @@ inline RelaxResult relax(Structure s, const Potential& pot, const RelaxOptions& 
             for (int k = 0; k < 9; ++k) g[3 * N + k] = G.m[k];
         }
     };
+    // An energy or a gradient that is not finite cannot be relaxed, and neither can a start or a step whose cell or
+    // positions are not finite: the loop stops there, not converged, and the result says so and carries no energy.
+    // Without this the largest force below skips every NaN, and a model that returns only NaN counts as converged at once.
+    auto finite_now = [&]() {
+        if (!std::isfinite(H)) return false;
+        for (double x : g) if (!std::isfinite(x)) return false;
+        return true;
+    };
     auto fmax_now = [&]() {
         double m = 0;
         for (int i = 0; i < N; ++i) m = std::max(m, std::sqrt(g[3*i]*g[3*i] + g[3*i+1]*g[3*i+1] + g[3*i+2]*g[3*i+2]));
@@ -81,6 +94,7 @@ inline RelaxResult relax(Structure s, const Potential& pot, const RelaxOptions& 
     compute();
     int step = 0;
     for (; step < opt.max_steps; ++step) {
+        if (!finite_now()) break;
         if (fmax_now() < opt.fmax) { res.converged = true; break; }
         double P = 0, vn = 0, fn = 0;
         for (int k = 0; k < ndof; ++k) { P += g[k] * v[k]; vn += v[k] * v[k]; fn += g[k] * g[k]; }
@@ -106,6 +120,13 @@ inline RelaxResult relax(Structure s, const Potential& pot, const RelaxOptions& 
         compute();
     }
     res.steps = step;
+    res.finite = finite_now();
+    if (!res.finite) {   // where it stopped is no result: no energy, and the structure as it was, not wrapped
+        res.energy = res.enthalpy = nan;
+        for (double& x : res.stress_GPa.m) x = nan;
+        res.s = s;
+        return res;
+    }
     res.energy = ev.energy;
     res.enthalpy = H;
     res.stress_GPa = ev.virial * (units::eV_per_A3_to_GPa / s.volume());

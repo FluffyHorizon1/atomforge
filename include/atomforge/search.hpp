@@ -16,7 +16,9 @@
 #include "lattice.hpp"
 #include "phonons.hpp"
 #include <algorithm>
+#include <cstdio>
 #include <functional>
+#include <limits>
 #include <numeric>
 #include <iostream>
 #include <set>
@@ -107,18 +109,22 @@ inline Structure mc_supercell(const std::string& parent, int sp) {
 }
 } // namespace detail
 
-// Simulated annealing over site occupancies on a fixed (Vegard-scaled, isotropically relaxed) lattice.
+// Simulated annealing over site occupancies on a fixed (Vegard-scaled, isotropically relaxed) lattice. An occupancy
+// without a finite energy is never taken, and every other one is better than a start without one: a NaN would refuse
+// every later step, and minus infinity too.
 inline Structure mc_ordering(Structure s, const Potential& pot, int ia, int ib, double xb, int sweeps, std::mt19937& rng) {
     randomize_occupancy(s, ia, ib, xb, rng);
     // isotropic volume relaxation at random occupancy gives a sensible lattice for the alloy
-    {   // keep ideal sites; only adopt the relaxed volume
-        const double v1 = relax(s, pot, RelaxOptions{CellMode::Hydrostatic, 5e-3, 500}).s.volume();
+    const auto r = relax(s, pot, RelaxOptions{CellMode::Hydrostatic, 5e-3, 500});
+    if (r.finite) {   // keep ideal sites; only adopt the relaxed volume, if there is one
+        const double v1 = r.s.volume();
         const double f = std::cbrt(v1 / s.volume());
         s.deform(Mat3::diag(f, f, f));
     }
     const int N = int(s.size());
     NeighborList nl;
     double E = pot.evaluate(s, nl).energy;
+    if (!std::isfinite(E)) E = std::numeric_limits<double>::infinity();
     std::vector<int> As, Bs;
     for (int i = 0; i < N; ++i) (s.species[i] == ib ? Bs : As).push_back(i);
     if (As.empty() || Bs.empty()) return s;
@@ -132,7 +138,7 @@ inline Structure mc_ordering(Structure s, const Potential& pot, int ia, int ib, 
         const int a = pa(rng), b = pb(rng);
         std::swap(s.species[As[a]], s.species[Bs[b]]);
         const double En = pot.evaluate(s, nl).energy;
-        if (En <= E || U(rng) < std::exp(-(En - E) / kT)) {
+        if (std::isfinite(En) && (En <= E || U(rng) < std::exp(-(En - E) / kT))) {
             E = En; std::swap(As[a], Bs[b]);
             if (E < Ebest) { Ebest = E; best = s; }
         } else {
@@ -142,9 +148,20 @@ inline Structure mc_ordering(Structure s, const Potential& pot, int ia, int ib, 
     return best;
 }
 
+// The order of a listing: by composition, then by formation energy, with a candidate that has no finite energy after the
+// others of its composition.
+inline bool listed_before(const Candidate& a, const Candidate& b) {
+    if (a.x != b.x) return a.x < b.x;
+    if (std::isfinite(a.ef) && std::isfinite(b.ef)) return a.ef < b.ef;
+    return std::isfinite(a.ef) && !std::isfinite(b.ef);
+}
+
 // Verdict of the stability screen for a screened candidate. With phonons: imaginary modes make it "UNSTABLE (imaginary
 // phonons)"; a check that was not assessed (too small a supercell) neither passes nor fails, and the verdict says so.
+// The same holds for elastic constants or a heat-and-quench run that are not finite: the candidate is "NOT ASSESSED (...)"
+// then, unless another check failed.
 inline std::string screen_verdict(const Candidate& c, bool phonons) {
+    if (!std::isfinite(c.ef) || !std::isfinite(c.e_hull)) return "NOT ASSESSED (the formation energy is not finite)";
     const bool on_hull = c.e_hull < 1e-4;
     const bool bound = c.ef < -1e-3;
     const bool dyn_bad = phonons && c.phonons.n_imag > 0;
@@ -153,10 +170,11 @@ inline std::string screen_verdict(const Candidate& c, bool phonons) {
                                            : "STABLE (on hull, mechanically + thermally stable" + std::string(phonons ? "; phonons not assessed" : "") + ")";
     if (bound && c.elastic.mechanically_stable && c.thermal.retained && !dyn_bad)
         return "METASTABLE (near hull" + std::string(!phonons ? "" : (c.phonons.stable ? "; dynamically stable" : "; phonons not assessed")) + ")";
-    if (!c.elastic.mechanically_stable) return "UNSTABLE (fails Born criteria)";
-    if (!c.thermal.retained) return "UNSTABLE (transforms under MD)";
+    if (c.elastic.finite && !c.elastic.mechanically_stable) return "UNSTABLE (fails Born criteria)";
+    if (c.thermal.finite && !c.thermal.retained) return "UNSTABLE (transforms under MD)";
     if (dyn_bad) return "UNSTABLE (imaginary phonons)";
-    return "NOT BOUND (Ef >= 0, phase-separates)";
+    if (!bound) return "NOT BOUND (Ef >= 0, phase-separates)";
+    return c.elastic.finite ? "NOT ASSESSED (the heat-and-quench run is not finite)" : "NOT ASSESSED (the elastic constants are not finite)";
 }
 
 inline SearchResult binary_search(const std::string& A, const std::string& B, const Potential& pot, const SearchOptions& opt = {}) {
@@ -165,6 +183,8 @@ inline SearchResult binary_search(const std::string& A, const std::string& B, co
         throw std::runtime_error("binary_search: the potential's elements must be {" + A + ", " + B + "}");
     if (!opt.volume_per_atom.empty() && (opt.volume_per_atom.size() != 2 || !(opt.volume_per_atom[0] > 0) || !(opt.volume_per_atom[1] > 0)))
         throw std::runtime_error("binary_search: volume_per_atom needs two positive volumes (A, B)");
+    if (opt.phonons && !std::isfinite(opt.phonon_opt.imag_tol_THz))   // phonon_check refuses it too, but only after the whole search
+        throw std::runtime_error("binary_search: phonon_opt.imag_tol_THz must be finite");
     if (opt.volume_per_atom.empty() && (!ZhouEAM::lookup(A) || !ZhouEAM::lookup(B)))
         throw std::runtime_error("binary_search: no Zhou04 reference volume for " + std::string(ZhouEAM::lookup(A) ? B : A) + "; set volume_per_atom");
     auto vegard = [&](double xb) {
@@ -202,7 +222,10 @@ inline SearchResult binary_search(const std::string& A, const std::string& B, co
             Structure s = p.build(which, which);
             detail::scale_to_volume(s, vegard(which == ib ? 1.0 : 0.0));
             auto k = add("element", p.name, p.parent, s);
-            if (R.candidates[k].e_per_atom < best) { best = R.candidates[k].e_per_atom; bestname = p.name; }
+            const double e = R.candidates[k].e_per_atom;
+            // The one that is missing may be the ground state, and every formation energy below is measured from it.
+            if (!std::isfinite(e)) throw std::runtime_error("binary_search: the energy of " + p.name + " " + el + " is not finite, so the reference of " + el + " is not known");
+            if (e < best) { best = e; bestname = p.name; }
         }
         (which == ia ? R.muA : R.muB) = best;
         (which == ia ? R.refA : R.refB) = el + " " + bestname;
@@ -227,7 +250,8 @@ inline SearchResult binary_search(const std::string& A, const std::string& B, co
     log("[3/6] random solid solutions\n");
     for (const std::string& parent : opt.ss_parents)
         for (double x : opt.ss_fractions) {
-            double sumE = 0; std::size_t best_k = 0; double bestE = 1e9;
+            if (opt.ss_seeds < 1) continue;   // nothing to average
+            double sumE = 0; std::size_t best_k = R.candidates.size(); double bestE = 1e9;   // the first seed, unless one is lower
             for (int sd = 0; sd < opt.ss_seeds; ++sd) {
                 Structure s = detail::mc_supercell(parent, ia);
                 randomize_occupancy(s, ia, ib, x, rng);
@@ -239,6 +263,7 @@ inline SearchResult binary_search(const std::string& A, const std::string& B, co
             // keep a single averaged entry (the representative is the lowest seed; energy = mean)
             Candidate avg = R.candidates[best_k];
             avg.e_per_atom = sumE / opt.ss_seeds;
+            avg.converged = avg.converged && std::isfinite(avg.e_per_atom);   // one seed without an energy, and the mean has none
             avg.label = "SS-" + parent + " (avg of " + std::to_string(opt.ss_seeds) + ") " + detail::formula(A, B, avg.relaxed, ia, ib);
             R.candidates.resize(R.candidates.size() - opt.ss_seeds);
             avg.id = next_id++ ;
@@ -259,7 +284,8 @@ inline SearchResult binary_search(const std::string& A, const std::string& B, co
         }
     log("\n");
 
-    // 5. formation energies + hull
+    // 5. formation energies + hull. A candidate whose energy is not finite stays in the list, but lower_hull leaves it out
+    // and it is not screened: its e_hull is NaN.
     log("[5/6] convex hull\n");
     std::vector<HullPoint> pts;
     for (auto& c : R.candidates) {
@@ -270,11 +296,13 @@ inline SearchResult binary_search(const std::string& A, const std::string& B, co
     for (auto& c : R.candidates) c.e_hull = c.ef - hull_energy_at(R.hull, c.x);
 
     // 6. stability screen: lowest structure per composition within window, skipping elements
-    log("[6/6] stability screen (elastic + MD at " + std::to_string(int(opt.md_T)) + " K" + (opt.phonons ? " + phonons" : "") + ")\n");
+    char kelvin[32];   // not int(opt.md_T): that is undefined for a temperature beyond the range of int
+    std::snprintf(kelvin, sizeof kelvin, "%g", opt.md_T);
+    log("[6/6] stability screen (elastic + MD at " + std::string(kelvin) + " K" + (opt.phonons ? " + phonons" : "") + ")\n");
     std::map<long, int> best_at_x;
     for (std::size_t k = 0; k < R.candidates.size(); ++k) {
         const auto& c = R.candidates[k];
-        if (c.source == "element" || c.e_hull > opt.screen_window) continue;
+        if (c.source == "element" || !(c.e_hull <= opt.screen_window)) continue;   // also skips a NaN
         const long key = std::lround(c.x * 1e6);
         if (!best_at_x.count(key) || c.e_hull < R.candidates[best_at_x[key]].e_hull) best_at_x[key] = int(k);
     }

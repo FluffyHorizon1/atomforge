@@ -211,7 +211,7 @@ inline std::string materials_contract_json(const SearchResult& R, const Material
                 o << ", \"elastic_GPa\": {\"C11\": " << num(c->elastic.C[0][0]) << ", \"C12\": " << num(c->elastic.C[0][1])
                   << ", \"C44\": " << num(c->elastic.C[3][3]) << ", \"bulk_voigt\": " << num(c->elastic.bulk_voigt)
                   << ", \"shear_voigt\": " << num(c->elastic.shear_voigt) << ", \"min_C_eig\": " << num(c->elastic.eigen[0])
-                  << ", \"born_stable\": " << (c->elastic.mechanically_stable ? "true" : "false") << "}"
+                  << ", \"born_stable\": " << (!c->elastic.finite ? "null" : c->elastic.mechanically_stable ? "true" : "false") << "}"
                   << ", \"verdict\": " << str(c->verdict);
             }
         }

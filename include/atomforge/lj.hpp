@@ -36,10 +36,14 @@ public:
         };
         per(p_.epsilon_by_species, e1, "epsilon_by_species");
         per(p_.sigma_by_species, s1, "sigma_by_species");
+        // Before anything is mixed: the mixed epsilon of two negative ones is positive, and the model would run with it.
+        const char* need = "LennardJones: need finite eps > 0, sigma > 0, rc > sigma and mass > 0";
+        for (double e : e1) if (!(e > 0)) throw std::runtime_error(need);
+        if (!std::isfinite(p_.rc) || !(p_.mass > 0) || !std::isfinite(p_.mass)) throw std::runtime_error(need);
         eps_.assign(n * n, 0); sig_.assign(n * n, 0); shift_.assign(n * n, 0);
         for (std::size_t a = 0; a < n; ++a) for (std::size_t b = 0; b < n; ++b) {
             const double e = std::sqrt(e1[a] * e1[b]), sg = 0.5 * (s1[a] + s1[b]);
-            if (!(e > 0) || !(sg > 0) || !(p_.rc > sg)) throw std::runtime_error("LennardJones: need eps > 0, sigma > 0, rc > sigma");
+            if (!(e > 0) || !(sg > 0) || !(p_.rc > sg) || !std::isfinite(e)) throw std::runtime_error(need);
             eps_[a * n + b] = e; sig_[a * n + b] = sg;
             const double sr6 = std::pow(sg / p_.rc, 6);
             shift_[a * n + b] = 4 * e * (sr6 * sr6 - sr6);

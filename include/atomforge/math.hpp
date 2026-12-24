@@ -76,7 +76,10 @@ inline Mat3 inverse(const Mat3& a) {
     return r;
 }
 
-// Symmetric eigenvalues by cyclic Jacobi (small N, used for 6x6 elastic tensors).
+// a < b, and a NaN after every number: a comparison with NaN is false both ways, an order that std::sort must not be given.
+inline bool less_nan_last(double a, double b) { return a < b || (std::isnan(b) && !std::isnan(a)); }
+
+// Symmetric eigenvalues by cyclic Jacobi (small N, used for 6x6 elastic tensors), in rising order.
 template <std::size_t N>
 std::array<double, N> sym_eigenvalues(std::array<std::array<double, N>, N> a) {
     for (int sweep = 0; sweep < 100; ++sweep) {
@@ -100,7 +103,7 @@ std::array<double, N> sym_eigenvalues(std::array<std::array<double, N>, N> a) {
     }
     std::array<double, N> ev{};
     for (std::size_t i = 0; i < N; ++i) ev[i] = a[i][i];
-    std::sort(ev.begin(), ev.end());
+    std::sort(ev.begin(), ev.end(), less_nan_last);
     return ev;
 }
 

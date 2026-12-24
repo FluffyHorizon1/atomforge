@@ -21,8 +21,8 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 
 Options: `-DATOMFORGE_NATIVE=ON` adds `-march=native` (off by default, so binaries are portable);
 `-DATOMFORGE_BUILD_TESTS=OFF` skips the `tests/` suite (the CLI `validate` CTest entry is always registered). Tests run with `ctest --test-dir build --output-on-failure`
-(76 s for all 44 entries run one at a time on a 4-core cloud machine whose `python3` has neither PySCF nor MACE, so that
-`external_pyscf`, `external_mace`, `nial_results_table` and `nial_results_scf` are skipped; 33 s for the 37 entries left
+(93 s for all 46 entries run one at a time on a 4-core cloud machine whose `python3` has neither PySCF nor MACE, so that
+`external_pyscf`, `external_mace`, `nial_results_table` and `nial_results_scf` are skipped; 43 s for the 39 entries left
 by `ctest -LE slow`, the last two of those four still skipped; see [Testing](#testing)).
 
 Every candidate is written as **POSCAR** (VASP / Quantum ESPRESSO via ASE) and **extended XYZ** (OVITO, ASE).
@@ -120,12 +120,12 @@ Labels are shown in brackets:
 | `validate` | `atomforge validate` (the CLI); exits 0 and prints `ground state correct for 17/17 elements`. Always registered, even with `-DATOMFORGE_BUILD_TESTS=OFF`. |
 | `validate_unit` [unit] | pass and fail paths of the element validation logic (wrong ground state, wrong lattice constant) |
 | `unwrapped` [physics, symmetry] | energy and forces unchanged when atoms are displaced by whole lattice vectors (2-7 cells, cubic and triclinic), no wrapping |
-| `lj` [unit, derivatives] | native Lennard-Jones forces and virial vs finite differences; dimer minimum at 2^(1/6) σ |
+| `lj` [unit, derivatives] | native Lennard-Jones forces and virial vs finite differences; dimer minimum at 2^(1/6) σ; a well depth, σ, cutoff or mass that is negative, zero or not finite is refused, each on its own |
 | `external` [unit, external] | `ExternalPotential` with the `lj` worker vs the native LJ: energy, forces, virial to 1e-9 (rattled, triclinic, unwrapped, two species) |
 | `external_relax` [physics, external] | FIRE with full cell through the bridge: same steps, energy and volume as the native run; residual force and stress |
 | `external_errors` [unit, external] | missing worker, early exit, handshake timeout, wrong protocol, crash, hang, NaN, wrong shape, bad JSON, wrong id, worker-side error, stderr log, a worker killed by a signal, an exit status that comes 0.5 s after the socket closes (on reading and on writing) |
 | `external_cli` [cli, external] | `atomforge relax --potential external:...` end to end against `--potential lj`, a reduced `search` through the worker (report names the backend, has `screen.phonons`), and the error exits |
-| `external_json` [unit, external] | the protocol's JSON reader and number formatting; a worker that names itself with a quote, a backslash, a tab and a control character still gives a valid `report.json`, with the name spelt with its escapes (no python3 needed) |
+| `external_json` [unit, external] | the protocol's JSON reader and number formatting; `\u` escapes read as UTF-8 (each of the 65,536 four-digit escapes, surrogate pairs as one character, half a pair as U+FFFD, malformed escapes refused); a worker that names itself with a quote, a backslash, a tab, a control character and two characters outside ASCII still gives a valid `report.json`, with the name spelt with its escapes (no python3 needed) |
 | `external_locale` [unit, external] | JSON numbers and a whole handshake under a de_DE decimal-comma locale, generated with `localedef` into a temporary `LOCPATH`; skipped if that is not possible |
 | `external_cli_args` [cli, external] | `relax` argument and failure exit codes: 1 for usage and argument errors (including a bad `--potential`), 2 for failures while running (no python3 needed) |
 | `external_search` [physics, external, slow] | `binary_search` through the `lj` worker reproduces the native LJ search exactly; `report.json` names the backend and carries `screen.phonons`; full reduced pipeline (MC included) on the native LJ |
@@ -136,6 +136,7 @@ Labels are shown in brackets:
 | `phonons_asr` [unit, phonons] | the sum-rule violation before correction: 1e-13 for the EAM, the finite-difference value for a synthetic egg box |
 | `phonons_search` [physics, phonons, slow] | every screen verdict with phonons on synthetic candidates; a reduced Cu–Au search reaches `STABLE (... + dynamically stable)` |
 | `phonons_lj` [unit, phonons] | Lennard-Jones fcc phonons vs the analytic dispersion (commensurate and interpolated q); force constants through the bridge equal the native ones |
+| `nonfinite` [physics] | no part of the stability screen gives a result on numbers that are not finite. With an energy model that returns NaN or infinity from some evaluation on, a relaxation is not converged and has no energy, the elastic constants and the phonons are not assessed, and the heat-and-quench check does not retain the structure. Neither does it at a temperature no run survives (`inf`, NaN, 1e300, −5). In molecular dynamics each single wrong evaluation is noticed. The Monte Carlo annealing goes on past an energy that is not finite, and phonons with a mass that is not finite and positive are not assessed. The neighbour list refuses a cell, a position or a cutoff that is not finite. The hull leaves such a point out, whatever the order of the input. A search at 1e300 K gives both L1₂ phases the verdict `NOT ASSESSED` and writes `null`, a candidate without a finite energy is not screened, and an element that has a structure without one stops the search. Controls: fcc Cu is retained at 600 K and not at 1e5 K; relaxations that only do not converge (forces with a small error) still give energies, elastic constants, a heat-and-quench result and references; and the 128 combinations of finite inputs give the verdicts they gave before |
 | `md_invariance` [physics, symmetry] | `run_md` averages and final positions unchanged when the start structure's atoms are shifted by lattice vectors (including shifts that make `run_md` wrap) |
 | `eam_nial` [physics, eam] | the Ni–Al known failure, pinned: B2 NiAl Ef = +0.0676 eV/atom (calorimetry −0.685), B2 above L1₁/L1₀, no prototype bound by more than 50 meV, and the ten ordered prototypes of `results/NiAl/report.json` equal to a fresh computation. The record's solid-solution and Monte Carlo entries are not compared: the test does not compute them, and the Monte Carlo ones depend on the build (the record is from a `-march=native` build; without that flag MC-bcc NiAl₃ comes out at −11.2 instead of −10.4 meV/atom, see `results/PROVENANCE.md`). Fails, saying what to update, if the failure changes in either direction |
 | `eam_warn` [physics, eam, cli] | Ni–Al on the Zhou04 EAM warns (`docs/EAM_LIMITATIONS.md`), sets `eam_known_failure` in `report.json`, and suffixes screen verdicts. `search Ni Al --quick` is the CLI check. Cu–Au and elemental Ni do not warn |
@@ -150,7 +151,7 @@ Labels are shown in brackets:
 | `structure_misc` [unit] | composition, fraction and supercell bookkeeping; errors for unknown elements, prototypes and parent lattices |
 | `io` [unit] | writers throw `cannot write` on unwritable paths; POSCAR, extended XYZ and `report.json` writers checked against the in-memory structure, `report.json` parsed as strict JSON (every string escaped, the element and potential names included; bytes that are not UTF-8 written as U+FFFD, with `json_escape` checked on every ASCII byte and on both sides of every edge of the UTF-8 byte ranges; non-finite numbers as `null`, finite ones to six significant digits; empty and real search results) |
 | `materials_method` [materials, unit] | the sidecar's `atomforge_computed.fidelity`, caveat and placeholder reasons follow the potential: the EAM text exactly as before, and `classical-lj`, `external` or `unknown` with no mention of EAM otherwise; the EAM and LJ names come from the potentials themselves |
-| `cli` [unit, cli, slow] | the `atomforge` executable: unknown, missing, non-numeric and out-of-range `search` arguments fail fast; usage and error exit codes, `elements`, `relax` (stable and Born-unstable cases), and a reduced `search` whose `report.json` and structure files are cross-checked. Runs as `test_atomforge cli <path-to-atomforge>`; the executable checks are skipped without the path |
+| `cli` [unit, cli, slow] | the `atomforge` executable: unknown, missing, non-numeric and out-of-range `search` arguments fail fast, and so does a value that is not finite (`inf`, `nan`, `1e999`) or only begins with a number (`1e,17`) for `--T`, `--volume`, `--fmax` or an LJ parameter, while the two worker deadlines take `inf`; finite values that give no result (a volume of 1e308 Å³/atom, a compressed LJ well 1e153 eV deep) end with exit status 2; usage and error exit codes, `elements`, `relax` (stable and Born-unstable cases), and a reduced `search` whose `report.json` and structure files are cross-checked. Runs as `test_atomforge cli <path-to-atomforge>`; the executable checks are skipped without the path |
 | `materials_schema` [materials, unit] | the `forge.materials.v0` sidecar built from a hand-made search result: the required top-level fields, `produced_by` (tool, commit, potential, ISO-8601 timestamp with offset), the three contract quantities, each with `value`, `unit` and `maps_to`, and the `atomforge_computed` block (references, three hull phases, C11, C12, C44 and `born_stable` of the screened phase; an unscreened phase has no elastic block) |
 | `materials_placeholders` [materials, unit] | `placeholders` lists exactly `Q_dielectric`, `loss_tangent` and `junction_gap_ueV`; each has `value: null`, `status` and `provenance` `placeholder` and a reason; the qpuforge defaults appear only under `qpuforge_default_for_reference`, never as a `value`; `atomforge_computed` is not flagged |
 | `materials_determinism` [materials, unit] | the same search result and options give the same bytes, from the string builder and from the file writer; the text ends with a newline; the default timestamp is ISO-8601 UTC; an unwritable path throws |
@@ -528,7 +529,16 @@ There is no magnetism and no charge transfer (EAM). Alloy energies are qualitati
 The neighbour list accepts atoms anywhere in space: the periodic-image range grows with how far atoms lie outside the home
 cell (earlier versions silently dropped pairs for atoms two or more cells away, or one cell away in a small triclinic cell).
 The cost of building the list grows with that distance, so long simulations should keep positions wrapped; `run_md` wraps atoms
-that drift more than one cell outside the home cell.
+that drift more than one cell outside the home cell. The list refuses a cell, a position or a cutoff that is not finite.
+
+A number that is not finite is no evidence for or against a structure. A relaxation, the elastic constants, the
+heat-and-quench run and the phonon check have no result when a number they use is not finite (an energy model that returns
+NaN, a temperature no run survives). Through the bridge a worker's NaN raises an error instead, which ends the run. In a
+search, a candidate without a finite energy is neither a point of the hull nor screened. A screened candidate without
+elastic constants or a heat-and-quench run gets the verdict `NOT ASSESSED (...)`, with the reason, unless another check
+failed; without phonons the verdict says `phonons not assessed`. The missing numbers are `null` in `report.json`, and so
+is `born_stable` in the materials sidecar. An element with a structure that has no finite energy stops the search,
+because its reference is then not known.
 
 ## Licence
 

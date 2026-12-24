@@ -77,6 +77,10 @@ if(ATOMFORGE_BUILD_TESTS)
   atomforge_add_group(unwrapped     physics symmetry)
   atomforge_add_group(md_invariance physics symmetry)
 
+  # The stability screen with numbers that are not finite: a temperature no run survives, an energy model that returns
+  # NaN or infinity. No part of the screen may give a result on them.
+  atomforge_add_group(nonfinite     physics)
+
   # Coverage groups: bookkeeping and error paths, file writers (POSCAR / extxyz / report.json), and the CLI itself.
   # `io` (registered above) now also runs the writer round trips.
   atomforge_add_group(structure_misc unit)

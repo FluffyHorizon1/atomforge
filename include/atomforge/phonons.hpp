@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -50,6 +51,7 @@ struct ForceConstants {
     double asr_violation = 0;            // max |sum_j Phi(i a; j b)| before the sum rule is imposed, eV/A^2 (egg-box errors)
     // pair geometry: for each (i in cell, j in super) the shortest image vectors, with weight 1/count
     std::vector<std::vector<Vec3>> images;
+    bool finite = true;                  // false: a mass is not finite and > 0, or an energy or a force is not finite; phi is NaN then
     std::size_t np() const { return cell.size(); }
     std::size_t ns() const { return super.size(); }
 };
@@ -60,25 +62,39 @@ inline ForceConstants force_constants(const Structure& cell, const Potential& po
     const Vec3 w = face_widths(cell.cell);
     const double minw = opt.min_width > 0 ? opt.min_width : (pot.cutoff() > 0 ? 2 * pot.cutoff() : 10.0);
     for (int k = 0; k < 3; ++k) {
-        FC.n[k] = opt.n[k] > 0 ? opt.n[k] : std::max(1, int(std::ceil(minw / w[k] - 1e-9)));
-        FC.n[k] = std::min(FC.n[k], std::max(opt.max_repeat, opt.n[k]));
+        if (!(w[k] > 0) || !std::isfinite(w[k])) throw std::runtime_error("force_constants: the cell is not finite, has no volume or is too large to compute with");
+        // The automatic count is bounded before it becomes an int: a cutoff of 1e300 A asks for more than an int can hold.
+        const double want = std::min(std::ceil(minw / w[k] - 1e-9), double(opt.max_repeat));
+        FC.n[k] = opt.n[k] > 0 ? opt.n[k] : std::max(1, int(want));
     }
     FC.super = cell.supercell(FC.n[0], FC.n[1], FC.n[2]);   // atoms 0..Np-1 are the original cell's, at the same positions
     const std::size_t Np = cell.size(), Ns = FC.super.size();
     FC.mass.resize(Np);
-    for (std::size_t i = 0; i < Np; ++i) FC.mass[i] = pot.mass(cell.species[i]);
+    for (std::size_t i = 0; i < Np; ++i) {
+        FC.mass[i] = pot.mass(cell.species[i]);
+        FC.finite = FC.finite && FC.mass[i] > 0 && std::isfinite(FC.mass[i]);   // an infinite mass gives every mode the frequency 0
+    }
     FC.phi.assign(3 * Np * 3 * Ns, 0.0);
     NeighborList nl;
-    for (std::size_t i = 0; i < Np; ++i) for (int a = 0; a < 3; ++a) {
+    // Every frequency depends on all the force constants, so the first number that is not finite ends the evaluations.
+    const auto forces = [&](const Structure& d) {
+        const auto ev = pot.evaluate(d, nl);
+        ++FC.evaluations;
+        if (ev.forces.size() != Ns) throw std::runtime_error("force_constants: potential returned the wrong number of forces");
+        FC.finite = FC.finite && std::isfinite(ev.energy);
+        for (const Vec3& f : ev.forces) FC.finite = FC.finite && std::isfinite(f.x) && std::isfinite(f.y) && std::isfinite(f.z);
+        return ev.forces;
+    };
+    for (std::size_t i = 0; i < Np && FC.finite; ++i) for (int a = 0; a < 3 && FC.finite; ++a) {
         Structure p = FC.super, m = FC.super;
         p.pos[i][a] += opt.h; m.pos[i][a] -= opt.h;
-        const auto fp = pot.evaluate(p, nl).forces;
-        const auto fm = pot.evaluate(m, nl).forces;
-        FC.evaluations += 2;
-        if (fp.size() != Ns || fm.size() != Ns) throw std::runtime_error("force_constants: potential returned the wrong number of forces");
+        const auto fp = forces(p);
+        if (!FC.finite) break;
+        const auto fm = forces(m);
         for (std::size_t j = 0; j < Ns; ++j) for (int b = 0; b < 3; ++b)
             FC.phi[(3 * i + a) * 3 * Ns + 3 * j + b] = -(fp[j][b] - fm[j][b]) / (2 * opt.h);
     }
+    if (!FC.finite) std::fill(FC.phi.begin(), FC.phi.end(), std::numeric_limits<double>::quiet_NaN());
     // acoustic sum rule on the self term; the size of the correction is kept as a diagnostic
     FC.cutoff = pot.cutoff();
     for (std::size_t i = 0; i < Np; ++i) for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) {
@@ -111,7 +127,7 @@ inline std::vector<double> sym_eig(std::vector<double> a, int n) {
     for (int sweep = 0; sweep < 100; ++sweep) {
         double off = 0, diag = 0;
         for (int p = 0; p < n; ++p) { diag += a[p * n + p] * a[p * n + p]; for (int q = p + 1; q < n; ++q) off += a[p * n + q] * a[p * n + q]; }
-        if (off <= 1e-30 * std::max(diag, 1e-300)) break;
+        if (std::isfinite(diag) && off <= 1e-30 * std::max(diag, 1e-300)) break;   // squares that overflow say nothing about off
         for (int p = 0; p < n; ++p) for (int q = p + 1; q < n; ++q) {
             const double apq = a[p * n + q];
             if (std::abs(apq) < 1e-300) continue;
@@ -130,7 +146,7 @@ inline std::vector<double> sym_eig(std::vector<double> a, int n) {
     }
     std::vector<double> ev(n);
     for (int i = 0; i < n; ++i) ev[i] = a[i * n + i];
-    std::sort(ev.begin(), ev.end());
+    std::sort(ev.begin(), ev.end(), less_nan_last);
     return ev;
 }
 } // namespace detail
@@ -198,14 +214,16 @@ struct PhononCheck {
     double min_width = 0;            // smallest face width of the supercell, A
     int n_imag = 0;              // modes below -imag_tol over all sampled q
     double imag_tol_THz = 0;
-    bool assessed = false;       // >= 2 cells along every lattice vector and faces >= one cutoff apart
+    bool assessed = false;       // >= 2 cells along every lattice vector, faces >= one cutoff apart, every frequency finite
     bool stable = false;         // assessed and no imaginary mode
     long evaluations = 0;
+    bool finite = true;          // false: the force constants or a frequency are not finite; min, max, gamma and asr are NaN then
 };
 
 // "dynamically stable", "dynamically UNSTABLE" (imaginary modes found, whatever the grid), or "not assessed (...)".
 inline std::string phonon_status(const PhononCheck& P) {
     if (!P.computed) return "not computed";
+    if (!P.finite) return "not assessed (not finite)";
     if (P.n_imag > 0) return "dynamically UNSTABLE";
     if (!P.assessed) return "not assessed (" + std::to_string(P.n[0]) + "x" + std::to_string(P.n[1]) + "x" + std::to_string(P.n[2]) +
                             " supercell too small; use >= 2 per direction and faces >= one cutoff apart)";
@@ -217,18 +235,25 @@ inline PhononCheck phonon_check(const ForceConstants& FC, double imag_tol_THz = 
     P.computed = true;
     for (int k = 0; k < 3; ++k) P.n[k] = FC.n[k];
     P.evaluations = FC.evaluations;
+    if (!std::isfinite(imag_tol_THz)) throw std::runtime_error("phonon_check: imag_tol_THz must be finite");   // no mode is below -NaN
     P.imag_tol_THz = imag_tol_THz;
     P.min_THz = 1e300; P.max_THz = -1e300;
-    for (const auto& q : commensurate_qpoints(FC)) {
+    P.finite = FC.finite;
+    if (P.finite) for (const auto& q : commensurate_qpoints(FC)) {
         const auto f = frequencies_THz(FC, q);
         ++P.nq;
         if (norm(q) < 1e-12) for (int k = 0; k < 3 && k < int(f.size()); ++k) P.gamma_acoustic_THz = std::max(P.gamma_acoustic_THz, std::abs(f[k]));
-        for (double x : f) { P.min_THz = std::min(P.min_THz, x); P.max_THz = std::max(P.max_THz, x); P.n_imag += (x < -imag_tol_THz); }
+        for (double x : f) { P.finite = P.finite && std::isfinite(x); P.min_THz = std::min(P.min_THz, x); P.max_THz = std::max(P.max_THz, x); P.n_imag += (x < -imag_tol_THz); }
     }
     P.asr_violation = FC.asr_violation;
+    // std::min and std::max skip a NaN, and no NaN is below the tolerance: such frequencies would count as stable modes.
+    if (!P.finite) {
+        P.min_THz = P.max_THz = P.gamma_acoustic_THz = P.asr_violation = std::numeric_limits<double>::quiet_NaN();
+        P.n_imag = 0;
+    }
     const Vec3 w = face_widths(FC.super.cell);
     P.min_width = std::min({w.x, w.y, w.z});
-    P.assessed = FC.n[0] >= 2 && FC.n[1] >= 2 && FC.n[2] >= 2 && (FC.cutoff <= 0 || P.min_width >= FC.cutoff);
+    P.assessed = P.finite && FC.n[0] >= 2 && FC.n[1] >= 2 && FC.n[2] >= 2 && (FC.cutoff <= 0 || P.min_width >= FC.cutoff);
     P.stable = P.assessed && P.n_imag == 0;
     return P;
 }

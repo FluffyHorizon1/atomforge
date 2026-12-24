@@ -182,6 +182,16 @@ private:
         --depth_;
         return v;
     }
+    unsigned hex4() {   // the four hex digits of a \u escape
+        unsigned cp = 0;
+        for (int k = 0; k < 4; ++k, ++i_) {
+            const char h = i_ < s_.size() ? s_[i_] : '\0';
+            const int d = h >= '0' && h <= '9' ? h - '0' : h >= 'a' && h <= 'f' ? h - 'a' + 10 : h >= 'A' && h <= 'F' ? h - 'A' + 10 : -1;
+            if (d < 0) fail("bad \\u escape");
+            cp = cp * 16 + unsigned(d);
+        }
+        return cp;
+    }
     std::string string() {
         ++i_;   // opening quote
         std::string out;
@@ -199,11 +209,20 @@ private:
                     case 'n': out += '\n'; break;
                     case 'r': out += '\r'; break;
                     case 't': out += '\t'; break;
-                    case 'u': {   // keep ASCII, replace anything else by '?': only used in error messages
-                        if (i_ + 4 > s_.size()) fail("bad \\u escape");
-                        const unsigned long cp = std::strtoul(s_.substr(i_, 4).c_str(), nullptr, 16);
-                        out += cp < 128 ? char(cp) : '?';
-                        i_ += 4;
+                    case 'u': {   // the code point as UTF-8: a worker's name goes into report.json and the sidecar
+                        unsigned cp = hex4();
+                        if (cp >= 0xD800 && cp <= 0xDBFF && s_.compare(i_, 2, "\\u") == 0) {   // a surrogate pair is one character
+                            const std::size_t after_high = i_;
+                            i_ += 2;
+                            const unsigned low = hex4();
+                            if (low >= 0xDC00 && low <= 0xDFFF) cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
+                            else i_ = after_high;   // no pair: the next escape is read on its own
+                        }
+                        if (cp >= 0xD800 && cp <= 0xDFFF) cp = 0xFFFD;   // half a pair is no character: U+FFFD, as json_escape writes for bad bytes
+                        if (cp < 0x80) out += char(cp);
+                        else if (cp < 0x800) { out += char(0xC0 | (cp >> 6)); out += char(0x80 | (cp & 0x3F)); }
+                        else if (cp < 0x10000) { out += char(0xE0 | (cp >> 12)); out += char(0x80 | ((cp >> 6) & 0x3F)); out += char(0x80 | (cp & 0x3F)); }
+                        else { out += char(0xF0 | (cp >> 18)); out += char(0x80 | ((cp >> 12) & 0x3F)); out += char(0x80 | ((cp >> 6) & 0x3F)); out += char(0x80 | (cp & 0x3F)); }
                         break;
                     }
                     default: fail("bad escape");
@@ -269,7 +288,7 @@ public:
     double cutoff() const override { return cutoff_; }
     const std::vector<std::string>& elements() const override { return names_; }
     double mass(int s) const override {
-        if (s < 0 || std::size_t(s) >= masses_.size() || !(masses_[s] > 0))
+        if (s < 0 || std::size_t(s) >= masses_.size() || !(masses_[s] > 0) || !std::isfinite(masses_[s]))
             throw ExternalPotentialError("ExternalPotential: no mass for species " + std::to_string(s) + " (pass ExternalOptions::masses)");
         return masses_[s];
     }

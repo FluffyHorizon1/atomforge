@@ -9,6 +9,7 @@
 #include "atomforge/lj.hpp"
 #include "atomforge/phonons.hpp"
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -48,16 +49,37 @@ static int cmd_validate() {
 // A bad command-line value detected after option parsing (exit status 1, like other argument errors).
 struct UsageError : std::runtime_error { using std::runtime_error::runtime_error; };
 
+// The one reader of real numbers on the command line. All of `text` must be a number greater than `lo`, and a finite one
+// unless the option gives infinity a meaning (the two worker deadlines): strtod reads 1e999 as infinity, and no run
+// means anything at an infinite temperature or volume.
+static bool read_number(const std::string& text, double lo, bool inf_ok, double* out) {
+    char* end = nullptr;
+    const double x = std::strtod(text.c_str(), &end);
+    if (end == text.c_str() || *end != '\0' || !(x > lo) || (!inf_ok && !std::isfinite(x))) return false;
+    *out = x;
+    return true;
+}
+// "a,b,c": exactly n such numbers, all finite and greater than lo. sscanf, which read these before, took "1e" for 1.
+static bool read_numbers(const std::string& text, std::size_t n, double lo, double* out) {
+    std::size_t at = 0;
+    for (std::size_t k = 0; k < n; ++k) {
+        const std::size_t comma = text.find(',', at);
+        if ((comma == std::string::npos) != (k + 1 == n)) return false;   // too few values, or too many
+        if (!read_number(text.substr(at, comma == std::string::npos ? comma : comma - at), lo, false, &out[k])) return false;
+        at = comma + 1;
+    }
+    return true;
+}
+
 // --potential SPEC:  eam (default) | lj[:eps,sigma,rc] | external:<command>   (see docs/EXTERNAL_PROTOCOL.md)
 static std::unique_ptr<Potential> make_potential(const std::string& spec, const std::vector<std::string>& els, const ExternalOptions& xo) {
     if (spec == "eam") return std::make_unique<ZhouEAM>(els);
     if (spec == "lj" || spec.rfind("lj:", 0) == 0) {
         LJParams p;
-        if (spec.size() > 3) {
+        if (spec != "lj") {   // "lj:" with nothing behind it is a list with too few numbers, not the default model
             double v[3];
-            char tail = 0;
-            if (std::sscanf(spec.c_str() + 3, "%lf,%lf,%lf%c", &v[0], &v[1], &v[2], &tail) != 3)
-                throw UsageError("--potential lj:EPS,SIGMA,RC expects three numbers (eV, A, A), got '" + spec + "'");
+            if (!read_numbers(spec.substr(3), 3, 0.0, v))
+                throw UsageError("--potential lj:EPS,SIGMA,RC expects three finite numbers > 0 (eV, A, A), got '" + spec + "'");
             p.epsilon = v[0]; p.sigma = v[1]; p.rc = v[2];
         }
         try { return std::make_unique<LennardJones>(els, p); } catch (const std::runtime_error& e) { throw UsageError(e.what()); }
@@ -100,18 +122,19 @@ static int cmd_relax(int argc, char** argv) {
             if (i + 1 >= argc) throw std::runtime_error(a + " requires a value");
             return argv[++i];
         };
-        auto num = [&](double lo) {
+        auto num = [&](double lo, bool inf_ok = false) {
             const std::string v = val();
-            char* end = nullptr;
-            const double x = std::strtod(v.c_str(), &end);
-            if (end == v.c_str() || *end != '\0' || !(x > lo)) throw std::runtime_error(a + " expects a number > " + std::to_string(lo) + ", got '" + v + "'");
+            double x = 0;
+            char bound[32];
+            std::snprintf(bound, sizeof bound, "%g", lo);
+            if (!read_number(v, lo, inf_ok, &x)) throw std::runtime_error(a + " expects a " + (inf_ok ? "" : "finite ") + "number > " + bound + ", got '" + v + "'");
             return x;
         };
         if (a == "--potential") spec = val();
         else if (a == "--volume") volume = num(0);
         else if (a == "--fmax") fmax = num(0);
-        else if (a == "--worker-timeout") xo.eval_timeout_s = num(0);            // inf (or >= 1e9 s): no deadline
-        else if (a == "--worker-hello-timeout") xo.hello_timeout_s = num(0);
+        else if (a == "--worker-timeout") xo.eval_timeout_s = num(0, true);      // inf (or >= 1e9 s): no deadline
+        else if (a == "--worker-hello-timeout") xo.hello_timeout_s = num(0, true);
         else if (a == "--worker-log") xo.log_path = val();
         else if (a == "--elastic") elastic = 1;
         else if (a == "--no-elastic") elastic = 0;
@@ -157,6 +180,8 @@ static int cmd_relax(int argc, char** argv) {
     const auto t0 = std::chrono::steady_clock::now();
     auto r = relax(s, *pot, RelaxOptions{cell, fmax, 3000, 0.0, 0.15});
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    // No results for a relaxation that has none: neither would the elastic constants and phonons of it mean anything.
+    if (!r.finite) throw std::runtime_error("the relaxation stopped after " + std::to_string(r.steps) + " steps: the energy, a force, the stress or a position is not finite");
     if (spec != "eam") std::printf("potential: %s\n", pot->name().c_str());
     std::printf("%s %s%s: E = %.5f eV/atom, V = %.4f A^3/atom, %d steps %s\n", P->name.c_str(), A.c_str(), A == B ? "" : B.c_str(),
                 r.energy / s.size(), r.s.volume() / s.size(), r.steps, r.converged ? "(converged)" : "(NOT converged)");
@@ -166,7 +191,7 @@ static int cmd_relax(int argc, char** argv) {
     if (elastic == 1 || (elastic == -1 && !dynamic_cast<const ExternalPotential*>(pot.get()))) {
         auto el = elastic_tensor(r.s, *pot);
         std::printf("  C11=%.1f C12=%.1f C44=%.1f GPa | B=%.1f G=%.1f GPa | min eig %.1f -> %s\n", el.C[0][0], el.C[0][1], el.C[3][3],
-                    el.bulk_voigt, el.shear_voigt, el.eigen[0], el.mechanically_stable ? "Born-stable" : "Born-UNSTABLE");
+                    el.bulk_voigt, el.shear_voigt, el.eigen[0], elastic_status(el).c_str());
     }
     if (phonons) {
         const auto t1 = std::chrono::steady_clock::now();
@@ -207,15 +232,12 @@ static int cmd_search(int argc, char** argv) {
         *dest = int(v);
         return true;
     };
-    auto parse_double = [&](const char* optname, double lo, double* dest) -> bool {
+    auto parse_double = [&](const char* optname, double lo, double* dest, bool inf_ok = false) -> bool {
         const char* s = need(optname); if (!s) return false;
-        char* end = nullptr;
-        const double v = std::strtod(s, &end);
-        if (end == s || *end != '\0' || !(v > lo)) {
-            std::fprintf(stderr, "error: %s expects a number > %g, got '%s'\n", optname, lo, s);
+        if (!read_number(s, lo, inf_ok, dest)) {
+            std::fprintf(stderr, "error: %s expects a %snumber > %g, got '%s'\n", optname, inf_ok ? "" : "finite ", lo, s);
             return false;
         }
-        *dest = v;
         return true;
     };
     for (; i < argc; ++i) {
@@ -235,12 +257,12 @@ static int cmd_search(int argc, char** argv) {
             spec = v;
         } else if (!std::strcmp(argv[i], "--volume")) {   // VA,VB in A^3/atom (needed outside the Zhou04 table)
             const char* v = need("--volume"); if (!v) return 1;
-            double va = 0, vb = 0; char tail = 0;
-            if (std::sscanf(v, "%lf,%lf%c", &va, &vb, &tail) != 2 || !(va > 0) || !(vb > 0)) {
-                std::fprintf(stderr, "error: --volume expects VA,VB (two positive volumes per atom), got '%s'\n", v);
+            double vab[2];
+            if (!read_numbers(v, 2, 0.0, vab)) {
+                std::fprintf(stderr, "error: --volume expects VA,VB (two positive, finite volumes per atom), got '%s'\n", v);
                 return 1;
             }
-            opt.volume_per_atom = {va, vb};
+            opt.volume_per_atom = {vab[0], vab[1]};
         } else if (!std::strcmp(argv[i], "--prototypes")) {   // comma-separated name prefixes, e.g. L1_2,B2
             const char* v = need("--prototypes"); if (!v) return 1;
             opt.prototypes.clear();
@@ -263,7 +285,7 @@ static int cmd_search(int argc, char** argv) {
             opt.phonons = true;
             opt.phonon_opt.n[0] = opt.phonon_opt.n[1] = opt.phonon_opt.n[2] = n;
         } else if (!std::strcmp(argv[i], "--worker-timeout")) {
-            if (!parse_double("--worker-timeout", 0.0, &xo.eval_timeout_s)) return 1;
+            if (!parse_double("--worker-timeout", 0.0, &xo.eval_timeout_s, true)) return 1;   // inf: no deadline
         } else if (!std::strcmp(argv[i], "--worker-log")) {
             const char* v = need("--worker-log"); if (!v) return 1;
             xo.log_path = v;
@@ -296,7 +318,7 @@ static int cmd_search(int argc, char** argv) {
     }
 
     auto sorted = R.candidates;
-    std::sort(sorted.begin(), sorted.end(), [](auto& a, auto& b) { return a.x < b.x || (a.x == b.x && a.ef < b.ef); });
+    std::sort(sorted.begin(), sorted.end(), listed_before);
     std::printf("\n%s-%s  (%s)   refs: %s (%.4f eV), %s (%.4f eV)\n", A.c_str(), B.c_str(), R.potential.c_str(), R.refA.c_str(), R.muA, R.refB.c_str(), R.muB);
     std::printf("%4s  %-34s %-15s %6s %10s %10s\n", "id", "structure", "source", "x_B", "Ef meV/at", "Ehull");
     for (const auto& c : sorted) {

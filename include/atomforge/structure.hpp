@@ -2,6 +2,7 @@
 #pragma once
 #include "math.hpp"
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include <cmath>
@@ -16,6 +17,12 @@ struct Structure {
 
     std::size_t size() const { return pos.size(); }
     double volume() const { return std::abs(det(cell)); }
+    // True if every cell entry and every coordinate is a finite number.
+    bool finite() const {
+        for (int k = 0; k < 9; ++k) if (!std::isfinite(cell.m[k])) return false;
+        for (const Vec3& r : pos) if (!std::isfinite(r.x) || !std::isfinite(r.y) || !std::isfinite(r.z)) return false;
+        return true;
+    }
 
     Vec3 to_frac(const Vec3& r) const { return transpose(inverse(cell)) * r; }
     Vec3 to_cart(const Vec3& f) const { return transpose(cell) * f; }
@@ -68,6 +75,10 @@ inline Vec3 face_widths(const Mat3& cell) {
 // Brute force O(N^2 * images): fine for the cell sizes used in structure search (<~1000 atoms).
 // Positions need not be wrapped: the image range grows with how far atoms lie outside the home cell (cost grows with it, so
 // long simulations should still wrap; run_md does).
+// build() throws std::runtime_error for a cell, a position or a cutoff that is not finite. With such a cell the loops would
+// find no pair, and the energy of no pairs is 0; with one such position they would leave out that atom, and the energy
+// would be that of the others. It also throws for a cutoff that reaches 1e9 images of the cell or more along a lattice
+// vector: the loops count them in an int.
 struct NeighborList {
     struct Pair { int i, j; Vec3 shift; };   // r_ij = pos[j] + shift - pos[i]
     std::vector<Pair> pairs;
@@ -76,6 +87,8 @@ struct NeighborList {
     Mat3 ref_cell;
 
     void build(const Structure& s, double rc, double skin_ = 0.3) {
+        if (!std::isfinite(rc) || !std::isfinite(skin_)) throw std::runtime_error("neighbour list: the cutoff is not finite");
+        if (!s.finite()) throw std::runtime_error("neighbour list: the cell or a position is not finite");
         cutoff = rc; skin = skin_;
         pairs.clear();
         const double rl = rc + skin, rl2 = rl * rl;
@@ -86,6 +99,7 @@ struct NeighborList {
         // the actual spread of the fractional coordinates. For positions inside one cell (spread < 1) floor(rl / w + spread)
         // <= ceil(rl / w), so the range, the pairs found, and their order are identical to before.
         const Mat3 inv_t = transpose(inverse(s.cell));
+        if (!(w.x > 0) || !(w.y > 0) || !(w.z > 0)) throw std::runtime_error("neighbour list: the cell is too large to compute with");   // the square of a face area overflows
         double fmin[3] = {0, 0, 0}, fmax[3] = {0, 0, 0};
         for (std::size_t i = 0; i < s.size(); ++i) {
             const Vec3 f = inv_t * s.pos[i];
@@ -95,8 +109,9 @@ struct NeighborList {
             }
         }
         auto nimg = [&](double width, int k) {
-            const double x = rl / width;
-            return std::max(int(std::ceil(x)), int(std::floor(x + (fmax[k] - fmin[k]))));
+            const double x = rl / width, spread = fmax[k] - fmin[k];
+            if (!(std::abs(x + spread) < 1e9)) throw std::runtime_error("neighbour list: the cutoff reaches more periodic images of the cell than can be counted");
+            return std::max(int(std::ceil(x)), int(std::floor(x + spread)));
         };
         const int n0 = nimg(w.x, 0), n1 = nimg(w.y, 1), n2 = nimg(w.z, 2);
         const int N = int(s.size());
@@ -113,12 +128,17 @@ struct NeighborList {
         ref_pos = s.pos; ref_cell = s.cell;
     }
 
-    // True if atoms moved / cell changed enough that the list may be stale.
+    // True if atoms moved / cell changed enough that the list may be stale. A cell entry or a position that is not a number
+    // always asks for a rebuild, which build() then refuses: a comparison with NaN is false, and the stale list would be kept.
     bool needs_rebuild(const Structure& s) const {
         if (ref_pos.size() != s.size()) return true;
-        for (int k = 0; k < 9; ++k) if (std::abs(ref_cell.m[k] - s.cell.m[k]) > 1e-9) return true;
+        for (int k = 0; k < 9; ++k) if (!(std::abs(ref_cell.m[k] - s.cell.m[k]) <= 1e-9)) return true;
         double mx = 0;
-        for (std::size_t i = 0; i < s.size(); ++i) { const Vec3 d = s.pos[i] - ref_pos[i]; mx = std::max(mx, dot(d, d)); }
+        for (std::size_t i = 0; i < s.size(); ++i) {
+            const Vec3 d = s.pos[i] - ref_pos[i];
+            if (std::isnan(dot(d, d))) return true;
+            mx = std::max(mx, dot(d, d));
+        }
         return std::sqrt(mx) > 0.5 * skin;
     }
 };

@@ -1,7 +1,11 @@
 // atomforge — stability analysis: elastic tensor (Born), MD heat-and-quench, binary convex hull
 #pragma once
 #include "relax.hpp"
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <random>
+#include <string>
 #include <vector>
 
 namespace atomforge {
@@ -12,9 +16,17 @@ struct ElasticResult {
     std::array<double, 6> eigen{};              // GPa
     double bulk_voigt{0}, shear_voigt{0};       // GPa
     bool mechanically_stable{false};            // Born: C positive definite
+    bool finite{true};                          // false: an entry of C, and so an eigenvalue, is not finite; never mechanically_stable then
 };
 
-// Relaxed-ion elastic tensor by central finite differences of stress (structure must be relaxed).
+// "Born-stable", "Born-UNSTABLE", or "not assessed (not finite)".
+inline std::string elastic_status(const ElasticResult& E) {
+    if (!E.finite) return "not assessed (not finite)";
+    return E.mechanically_stable ? "Born-stable" : "Born-UNSTABLE";
+}
+
+// Relaxed-ion elastic tensor by central finite differences of stress (structure must be relaxed). A strained cell whose
+// relaxation meets a number that is not finite has no stress: its atoms are only where the relaxation stopped.
 inline ElasticResult elastic_tensor(const Structure& relaxed, const Potential& pot, double delta = 0.005) {
     ElasticResult R;
     static const int va[6] = {0, 1, 2, 1, 0, 0}, vb[6] = {0, 1, 2, 2, 2, 1};
@@ -23,8 +35,9 @@ inline ElasticResult elastic_tensor(const Structure& relaxed, const Potential& p
         Structure s = relaxed;
         s.deform(Mat3::identity() + eps);
         auto r = relax(s, pot, ro);
-        auto ev = evaluate(r.s, pot);
         std::array<double, 6> sv{};
+        if (!r.finite) { sv.fill(std::numeric_limits<double>::quiet_NaN()); return sv; }
+        auto ev = evaluate(r.s, pot);
         for (int i = 0; i < 6; ++i) sv[i] = ev.virial(va[i], vb[i]) / r.s.volume() * units::eV_per_A3_to_GPa;
         return sv;
     };
@@ -36,7 +49,8 @@ inline ElasticResult elastic_tensor(const Structure& relaxed, const Potential& p
     }
     for (int i = 0; i < 6; ++i) for (int j = i + 1; j < 6; ++j) { const double m = 0.5 * (R.C[i][j] + R.C[j][i]); R.C[i][j] = R.C[j][i] = m; }
     R.eigen = sym_eigenvalues<6>(R.C);
-    R.mechanically_stable = R.eigen[0] > 0.5;   // GPa tolerance against FD noise
+    for (double x : R.eigen) R.finite = R.finite && std::isfinite(x);   // an entry of C that is not finite leaves one that is not
+    R.mechanically_stable = R.finite && R.eigen[0] > 0.5;   // GPa tolerance against FD noise
     const auto& C = R.C;
     R.bulk_voigt = (C[0][0] + C[1][1] + C[2][2] + 2 * (C[0][1] + C[0][2] + C[1][2])) / 9.0;
     R.shear_voigt = ((C[0][0] + C[1][1] + C[2][2]) - (C[0][1] + C[0][2] + C[1][2]) + 3 * (C[3][3] + C[4][4] + C[5][5])) / 15.0;
@@ -58,9 +72,12 @@ struct MDResult {
     Structure final;
     double mean_T{0}, mean_P_GPa{0}, mean_epot_per_atom{0};
     double rms_disp{0};         // A, time-averaged RMS displacement from (drifting) reference
+    bool finite{true};          // false: a number the run uses was not finite (it stopped there) or it had no step; the averages are NaN
 };
 
-// BAOAB Langevin integrator + optional Berendsen barostat.
+// BAOAB Langevin integrator + optional Berendsen barostat. The run stops at the first number it uses that is not finite
+// (a temperature it cannot survive, an energy model that returns NaN): nothing after it means anything. `finite` is
+// false then and the averages are NaN.
 inline MDResult run_md(Structure s, const Potential& pot, const MDOptions& o) {
     const int N = int(s.size());
     const double dt = o.dt_fs / units::time_fs;
@@ -97,6 +114,8 @@ inline MDResult run_md(Structure s, const Potential& pot, const MDOptions& o) {
         }
         remove_com();
         for (int i = 0; i < N; ++i) s.pos[i] += v[i] * (0.5 * dt);
+        // a velocity or a force of the start that is not finite has reached the positions by now; later ones stop the run below
+        if (!s.finite() || !std::isfinite(ev.energy)) { R.finite = false; break; }
         // Keep coordinates bounded so the neighbour-list image range (and cost) does not grow as atoms diffuse. Only atoms that
         // have left the home cell by more than one full cell are wrapped, so trajectories that stay near the cell are untouched
         // bit for bit. `ref` moves with the atom, so the displacement s.pos - ref is unchanged.
@@ -117,6 +136,7 @@ inline MDResult run_md(Structure s, const Potential& pot, const MDOptions& o) {
         double K = 0; for (int i = 0; i < N; ++i) K += 0.5 * m[i] * dot(v[i], v[i]);
         const double V = s.volume();
         const double P = (2 * K - (ev.virial(0, 0) + ev.virial(1, 1) + ev.virial(2, 2))) / (3 * V) * units::eV_per_A3_to_GPa;
+        if (!std::isfinite(P)) { R.finite = false; break; }   // every force is in it; the barostat would clamp an infinite one to a finite step
         if (o.barostat) {
             double mu = 1.0 - o.compressibility_per_GPa * (o.dt_fs / o.tau_p_fs) * (0.0 - P) / 3.0;
             mu = std::clamp(mu, 0.995, 1.005);
@@ -132,6 +152,13 @@ inline MDResult run_md(Structure s, const Potential& pot, const MDOptions& o) {
         }
     }
     R.mean_T = sumT / nsamp; R.mean_P_GPa = sumP / nsamp; R.mean_epot_per_atom = sumE / nsamp; R.rms_disp = sumD / nsamp;
+    // The energy of the last evaluation reaches only the averages, and without a step they are 0/0.
+    R.finite = R.finite && std::isfinite(R.mean_T) && std::isfinite(R.mean_P_GPa) && std::isfinite(R.mean_epot_per_atom) && std::isfinite(R.rms_disp);
+    if (!R.finite) {
+        R.mean_T = R.mean_P_GPa = R.mean_epot_per_atom = R.rms_disp = std::numeric_limits<double>::quiet_NaN();
+        R.final = s;
+        return R;
+    }
     s.wrap();
     R.final = s;
     return R;
@@ -143,19 +170,27 @@ struct ThermalCheck {
     double dE_quench_per_atom{0};   // E(quenched after MD) - E(start); << 0 => transformed to lower-energy state
     double max_site_shift{0};       // A, after quench, vs original sites (fractional mapping)
     bool retained{false};
+    bool finite{true};              // false: one of the three numbers above is not finite; never retained then
 };
 
-// Heat to T, then quench and compare to the starting relaxed structure.
+// Heat to T, then quench and compare to the starting relaxed structure. A run whose numbers do not stay finite (an
+// absurd temperature, a potential that returns NaN) says nothing about the structure: `finite` and `retained` are false,
+// and the numbers that could not be computed are NaN.
 inline ThermalCheck thermal_check(const Structure& relaxed, const Potential& pot, double T, int steps = 3000, unsigned seed = 7) {
     ThermalCheck C; C.T = T;
     // use a supercell with >= ~100 atoms so thermal fluctuations are meaningful
     int n = 1; while (int(relaxed.size()) * n * n * n < 96) ++n;
     Structure s0 = relaxed.supercell(n, n, n);
     const double e0 = evaluate(s0, pot).energy;
+    C.rms_disp = C.dE_quench_per_atom = C.max_site_shift = std::numeric_limits<double>::quiet_NaN();
+    C.finite = false;
+    if (!std::isfinite(e0)) return C;   // nothing to compare the quenched energy with
     MDOptions o; o.T = T; o.steps = steps; o.seed = seed;
     auto md = run_md(s0, pot, o);
-    auto q = relax(md.final, pot, RelaxOptions{CellMode::Full, 2e-3, 4000});
     C.rms_disp = md.rms_disp;
+    if (!md.finite) return C;   // nothing to quench
+    auto q = relax(md.final, pot, RelaxOptions{CellMode::Full, 2e-3, 4000});
+    if (!q.finite) return C;    // where the quench stopped means nothing
     C.dE_quench_per_atom = (q.energy - e0) / double(s0.size());
     std::vector<Vec3> df(s0.size());
     Vec3 mean{};
@@ -172,7 +207,8 @@ inline ThermalCheck thermal_check(const Structure& relaxed, const Potential& pot
         mx = std::max(mx, norm(q.s.to_cart(e)));
     }
     C.max_site_shift = mx;
-    C.retained = (C.dE_quench_per_atom > -0.005) && (mx < 0.5);
+    C.finite = std::isfinite(C.dE_quench_per_atom);   // the difference of two huge energies can still overflow
+    C.retained = C.finite && (C.dE_quench_per_atom > -0.005) && (mx < 0.5);
     return C;
 }
 
@@ -180,7 +216,10 @@ inline ThermalCheck thermal_check(const Structure& relaxed, const Potential& pot
 struct HullPoint { double x; double ef; int id; };
 
 // Lower convex hull of (x, Ef); returns ids of vertices sorted by x. Endpoints (x=0,1, Ef=0) assumed present.
+// A point whose x or Ef is not finite is left out: NaN has no place in the ordering below, and the hull would depend on
+// the order of the input.
 inline std::vector<HullPoint> lower_hull(std::vector<HullPoint> pts) {
+    pts.erase(std::remove_if(pts.begin(), pts.end(), [](const HullPoint& p) { return !std::isfinite(p.x) || !std::isfinite(p.ef); }), pts.end());
     std::sort(pts.begin(), pts.end(), [](auto& a, auto& b) { return a.x < b.x || (a.x == b.x && a.ef < b.ef); });
     std::vector<HullPoint> h;
     for (const auto& p : pts) {

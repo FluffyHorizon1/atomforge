@@ -61,8 +61,9 @@ Without `masses`, atomforge uses the Zhou04 table for elements it knows,
 or `ExternalOptions::masses`. A worker that cannot serve the elements replies `{"protocol":1,"error":"..."}`.
 
 `name` is recorded as `external:<name>` in `report.json` and in the materials sidecar. Send it as ASCII or UTF-8: a byte
-that is not part of a well-formed UTF-8 sequence is written to both files as U+FFFD, and a `\u` escape above U+007F in
-a reply is read as `?`.
+that is not part of a well-formed UTF-8 sequence is written to both files as U+FFFD. A `\u` escape in a reply is read
+as the character it names, a surrogate pair as one character; half a pair is read as U+FFFD. A `\u` that is not followed
+by four hex digits is a protocol error.
 
 ### Evaluate
 
@@ -119,10 +120,12 @@ exactly (`std::to_chars`) and reads them with `std::from_chars`, so the C locale
 | a protocol version other than 1 | `worker speaks protocol N` |
 | the worker exits or closes stdout during a request | `worker closed its output` or `worker exited`, plus the exit status or signal; noticed within about 1 s even when a process the worker started still holds the socket |
 | no reply within `eval_timeout_s` (default 3600 s; `--worker-timeout`) | `timed out` |
-| a reply that is not a JSON object | `malformed JSON` |
+| a reply that is not JSON | `malformed JSON` |
+| a reply that is JSON but not an object | `reply is not a JSON object` |
 | a reply with another `id` | `does not match` |
 | a missing field, the wrong number of force vectors, a non-3×3 virial | the field name and the expected shape |
-| `NaN` or `±Infinity` anywhere in energy, forces or virial | `not finite` |
+| `NaN` or `±Infinity` as the energy | `not finite` |
+| `NaN` or `±Infinity` anywhere in the forces, the virial or the stress | `non-finite entry` |
 | an `error` reply | `worker reported an error` |
 | a non-finite cell or position in the structure (not sent; the worker keeps running) | `not finite` |
 
