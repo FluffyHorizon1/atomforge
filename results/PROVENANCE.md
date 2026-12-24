@@ -178,19 +178,19 @@ instruction, which rounds once instead of twice. For Ni–Al at 85a9615, `g++ -O
 files, and `g++ -O3 -march=native -ffp-contract=off` gives those of a build without `-march=native`. clang++ 18.1.3
 with `-O3 -march=native` gives a third set of Monte Carlo entries.
 
-Today's `main` (dda3eb8) built with `-DATOMFORGE_NATIVE=ON` still gives the three records. For Cu–Au and Cu–Ag every
-file is the same byte for byte. For Ni–Al every number and every structure file is the same, and `report.json` and the
-log have in addition the `eam_known_failure` field, the warning and the verdict suffix that were added since. (The
+`main` at dda3eb8 (2026-12-17), built with `-DATOMFORGE_NATIVE=ON`, still gives the three records. For Cu–Au and Cu–Ag
+every file is the same byte for byte. For Ni–Al every number and every structure file is the same, and `report.json` and
+the log have in addition the `eam_known_failure` field, the warning and the verdict suffix that were added since. (The
 logs differ in their last line, which names the output directory and the time.)
 
-The default build of `main`, without `-march=native`, gives the same elemental, prototype and solid-solution energies
+The default build of dda3eb8, without `-march=native`, gives the same elemental, prototype and solid-solution energies
 and volumes to the six digits of `report.json`. The Monte Carlo entries differ, because the annealing takes other
 paths, and with them the hull, the energies above it and the choice of candidates to screen; some of the screen's
 numbers differ as well. g++ 13.3.0 and clang++ 18.1.3 give the same Ni–Al files in that build. Against the records:
 
 - Ni–Al: 15 of the 21 Monte Carlo formation energies differ, by up to 2.2 meV/atom. MC-bcc NiAl₃, the deepest hull
   point, is at −0.0111574 instead of −0.0104136 eV/atom, and B2 NiAl is 0.0750775 instead of 0.0745817 eV/atom above
-  the hull. The same seven candidates are screened, with the same verdicts.
+  the hull. The same seven candidates are screened, with the same verdicts apart from the suffix.
 - Cu–Au: 11 of 21 differ, by up to 4.5 meV/atom. The hull keeps its six compositions. Its vertex at x = 0.5 is L1₀
   CuAu itself (−0.133099 eV/atom) instead of the Monte Carlo cell at −0.133100, and the one at x = 1/3 is at −0.107785
   instead of −0.108591. L1₀ CuAu is screened in place of that Monte Carlo cell and MC-bcc CuAu₇ in place of MC-fcc

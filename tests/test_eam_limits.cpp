@@ -1,16 +1,21 @@
-// EAM limits: tests that pin what the Zhou-Johnson-Wadley EAM (the only built-in potential for search) cannot do.
+// EAM limits: tests that pin what the Zhou-Johnson-Wadley EAM (the default potential of search and relax) cannot do.
 //
-//   test_eam_limits eam_nial    Ni-Al is a KNOWN FAILURE (README "Validation"): the ordered prototypes come out at zero or positive
-//                               formation energy, where experiment gives about -0.6 eV/atom for B2 NiAl. This group asserts the
-//                               current known-bad numbers, so it passes while the failure is unchanged and FAILS (with a message
-//                               saying what to update) if the failure changes in either direction: a fixed potential, or a
-//                               regression that moves the numbers. It is not a statement that the numbers are right.
+//   test_eam_limits eam_nial    Ni-Al is a KNOWN FAILURE (README "Validation"): the ordered prototypes come out near zero or positive
+//                               in formation energy (the lowest, L1_2 NiAl3, at -9 meV/atom), where calorimetry gives -0.685 eV/atom
+//                               for B2 NiAl. This group asserts the current known-bad numbers, so it passes while the failure is
+//                               unchanged and FAILS (with a message saying what to update) if the failure changes in either
+//                               direction: a fixed potential, or a regression that moves the numbers. It is not a statement that the
+//                               numbers are right.
+//   test_eam_limits eam_warn    What users see of that failure: the CLI's warning, eam_known_failure in report.json and the suffix on
+//                               the screen verdicts. Cu-Au gets none of them, and relaxing elemental Ni does not warn.
 //   test_eam_limits eam_scope   Which elements the EAM can treat at all: 17 metals. O, N, Si and Nb (the QPU stack's oxides, nitride,
 //                               substrate and a second superconductor) have no parameters; asking for them is an error, not a guess.
+//   test_eam_limits cli_deadline  The helper that runs the CLI for eam_warn kills a hung child at its deadline.
 //
-// The pins are the values recorded in results/NiAl/report.json (potential Zhou04-EAM); eam_nial also checks the ten ordered prototypes
-// of that file against a fresh computation, so that part of the committed record cannot drift from the code unnoticed. The record's
-// solid-solution and Monte Carlo entries are not checked; step 3 of test_eam_nial says why.
+// The pins are the values recorded in results/NiAl/report.json (potential Zhou04-EAM), except B2's energy above the hull and the number
+// of hull vertices, which are for the hull of the ordered prototypes alone (see kEhullB2). eam_nial also checks the formation energies
+// of the ten ordered prototypes of that file against a fresh computation, so those ten numbers cannot drift from the code unnoticed.
+// The record's solid-solution and Monte Carlo entries are not checked; step 3 of test_eam_nial says why.
 #include "atomforge/atomforge.hpp"
 #include "json_mini.hpp"
 #include <chrono>
@@ -46,22 +51,27 @@ using namespace atomforge;
 static int g_fail = 0, g_pass = 0;
 #define CHECK(cond, ...) do { if (cond) { ++g_pass; } else { ++g_fail; std::printf("  FAIL %s:%d  ", __FILE__, __LINE__); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
 
-// What to do if a pin, an inequality or the comparison with the record below fails. Printed with each of those failures.
+// What to do if a pin or an inequality of eam_nial fails, or if an ordered prototype of the record is missing or has another formation
+// energy. Printed in each of these cases.
 static const char* kUpdate =
-    "the EAM Ni-Al known failure has CHANGED. If that is intended (new potential, fixed mixing), update together: the pins in "
-    "tests/test_eam_limits.cpp, README.md 'Ni-Al: fails', docs/EAM_LIMITATIONS.md, and the record, results/NiAl/ with results/NiAl_run.txt "
-    "(made by `atomforge search Ni Al`; results/PROVENANCE.md gives the build of the committed one). "
-    "If it is not intended, a change to the potential, the relaxation or the prototypes moved a number that was meant to stay put.";
+    "the EAM Ni-Al known failure, or its record, has CHANGED. If that is intended (new potential, fixed mixing), update together: the pins in "
+    "tests/test_eam_limits.cpp; what README.md, docs/EAM_LIMITATIONS.md, CMakeLists.txt, tests/test_external.cpp (external_mace) and the CLI's "
+    "warning (src/main.cpp) say about Ni-Al with the EAM; the record, results/NiAl/ with results/NiAl_run.txt (made by `atomforge search Ni Al`), "
+    "its entry in results/PROVENANCE.md, which gives the build of the committed one, and its line in tests/check_results_provenance.py; and, if "
+    "Ni-Al no longer fails, that warning itself, eam_known_failure_system in include/atomforge/search.hpp, the EAM caveat in "
+    "include/atomforge/materials.hpp and the tests of these three. If it is not intended, either a change to the potential, the relaxation, the "
+    "prototypes or the hull moved a number that was meant to stay put, or results/NiAl/report.json was edited.";
 
-// Experiment, README "Validation": B2 NiAl forms with about -0.6 eV/atom.
+// Experiment, README "Validation": calorimetry gives -0.685 eV/atom for B2 NiAl, -0.60 to -0.70 across methods. The checks use the weak
+// end of that range.
 static constexpr double kExperimentB2 = -0.6;
 // Pins, eV/atom. kEfB2 and the elemental energies are the values in results/NiAl/report.json (Zhou04-EAM, default search options).
 // kEhullB2 is relative to the hull of the ordered prototypes only (report.json's 0.0746 includes the Monte Carlo point at NiAl3,
 // which this fast test does not run). kEfMinProto is L1_2 NiAl3, the most strongly bound prototype: -9 meV/atom, "near zero".
 static constexpr double kEfB2 = 0.0676393, kEhullB2 = 0.0738018, kMuNi = -4.45, kMuAl = -3.58, kEfMinProto = -0.00924;
-// Ordering failure (equiatomic ordered phases): the EAM puts B2 (the observed NiAl structure) 55 meV ABOVE L1_1 and 51 meV above L1_0.
+// Ordering failure (equiatomic ordered phases): the EAM puts B2 (the observed NiAl structure) 56 meV ABOVE L1_1 and 51 meV above L1_0.
 static constexpr double kEfL10 = 0.0162, kEfL11 = 0.0121;
-static constexpr double kBoundFloor = -0.05;   // no Ni-Al prototype or hull vertex may bind by more than 50 meV/atom (experiment: ~600)
+static constexpr double kBoundFloor = -0.05;   // no Ni-Al prototype or hull vertex may bind by more than 50 meV/atom (experiment: 600 to 700 for B2 NiAl)
 static constexpr double kTolPin = 2e-3;       // eV/atom: tight enough that any change to the potential or relaxation shows
 static constexpr double kTolRecord = 1e-6;    // fresh computation vs the committed report.json: the same code, so equal to the 6
                                               // significant digits of the record, which round |Ef| < 1 eV/atom by at most 5e-7
@@ -94,9 +104,9 @@ static void test_eam_nial() {
                 R.refA.c_str(), R.muA, R.refB.c_str(), R.muB, n_proto, min_proto_ef, min_proto.c_str());
     CHECK(R.refA == "Ni A1 (fcc)" && R.refB == "Al A1 (fcc)", "references are %s / %s, expected Ni A1 (fcc) / Al A1 (fcc); %s", R.refA.c_str(), R.refB.c_str(), kUpdate);
     CHECK(std::abs(R.muA - kMuNi) < kTolPin && std::abs(R.muB - kMuAl) < kTolPin, "elemental energies %.4f / %.4f eV, pinned %.4f / %.4f; %s", R.muA, R.muB, kMuNi, kMuAl, kUpdate);
-    CHECK(b2 != nullptr, "no B2 NiAl prototype among the candidates");
+    CHECK(b2 != nullptr, "no B2 NiAl prototype among the candidates; %s", kUpdate);
     if (!b2) return;
-    std::printf("  B2 NiAl: Ef %+.5f eV/atom, Ehull %.5f eV/atom, %.3f A^3/atom (experiment: about %.1f eV/atom)\n", b2->ef, b2->e_hull, b2->vol_per_atom, kExperimentB2);
+    std::printf("  B2 NiAl: Ef %+.5f eV/atom, Ehull %.5f eV/atom, %.3f A^3/atom (experiment: -0.60 to -0.70 eV/atom)\n", b2->ef, b2->e_hull, b2->vol_per_atom);
     CHECK(b2->converged, "B2 NiAl relaxation did not converge");
     CHECK(std::abs(b2->x - 0.5) < 1e-12 && b2->relaxed.size() == 2, "B2 NiAl should be the 2-atom 50:50 cell");
 
@@ -123,9 +133,10 @@ static void test_eam_nial() {
 
     // 3. The committed record (results/NiAl/report.json) says the same as the code: each of its ten ordered prototypes, B2 among
     //    them, has the formation energy computed here. The record's solid-solution and Monte Carlo entries are not compared.
-    //    This test does not compute them (they need the full search, which takes minutes), and the Monte Carlo ones depend on
-    //    the build: the record is from a -march=native build (results/PROVENANCE.md), and a build without that flag, such as
-    //    CI's, anneals to other orderings, with MC-bcc NiAl3, the deepest hull point, at -11.2 instead of -10.4 meV/atom.
+    //    This test does not compute them (it stops after the prototypes; the full search takes minutes), and the Monte Carlo
+    //    ones depend on the build: the record is from a -march=native build (results/PROVENANCE.md), and a build without that
+    //    flag, such as CI's, anneals to other orderings, with MC-bcc NiAl3, the deepest hull point, at -11.2 instead of -10.4
+    //    meV/atom.
     const std::string path = std::string(ATOMFORGE_SOURCE_DIR) + "/results/NiAl/report.json";
     std::ifstream f(path);
     CHECK(bool(f), "cannot open %s", path.c_str());
@@ -178,7 +189,8 @@ static void test_eam_scope() {
 }
 
 struct CliRun {
-    int status;          // exit code; 128 + signal if the child was killed; -1 if it could not be started
+    int status;          // exit code (127 if dup2, setpgid or exec failed in the child); 128 + signal if killed; 0 if stopped on the marker, or
+                         // if waitpid failed (SIGCHLD ignored); -1 if exe is empty, or if pipe, fork or, unexpectedly, the parent's setpgid failed
     std::string out;     // stdout and stderr, interleaved
     bool timed_out;      // the deadline expired and the child's process group was killed
     long pid;            // child pid (0 if it was never started); always reaped by the time run_child returns
