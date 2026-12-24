@@ -470,6 +470,35 @@ static void test_cli_args() {
     CHECK(st == 1 && out.find("error:") != std::string::npos, "--mc-sweeps 0: status %d out='%s'", st, out.c_str());
     st = run_cli("search Cu Au --T 0", out);
     CHECK(st == 1, "--T 0 (not > 0): status %d", st);
+    // A number that is not finite is refused where it has no meaning. 1e999 is one too: it does not fit a double. A list
+    // of numbers has exactly as many as it asks for, each of them a whole number text: "1e" is not 1.
+    for (const char* bad : {"search Cu Au --T inf", "search Cu Au --T -inf", "search Cu Au --T nan", "search Cu Au --T 1e999", "search Cu Au --volume inf,17",
+                            "search Cu Au --volume 12,1e999", "search Cu Au --volume nan,17", "search Cu Au --volume 1e,17", "search Cu Au --volume 12", "search Cu Au --volume 12,",
+                            "search Cu Au --volume ,17", "search Cu Au --volume 12,17,3", "search Cu Au --volume 12,17x", "search Cu Au --volume -12,17", "relax A1 Cu --volume inf",
+                            "relax A1 Cu --volume nan", "relax A1 Cu --fmax inf", "relax A1 Ar --volume 40 --potential lj:inf,3.4,8.5", "relax A1 Ar --volume 40 --potential lj:0.0104,3.4,inf",
+                            "relax A1 Ar --volume 40 --potential lj:1e200,3.4,8.5", "relax A1 Ar --volume 40 --potential lj:-1,3.4,8.5", "relax A1 Ar --volume 40 --potential lj:1e,3.4,8.5",
+                            "relax A1 Ar --volume 40 --potential lj:0.0104,3.4", "relax A1 Ar --volume 40 --potential lj:0.0104,,8.5", "relax A1 Ar --volume 40 --potential lj:0.0104,3.4,8.5,1",
+                            "relax A1 Ar --volume 40 --potential lj:0.0104,3.4,3", "search Ar Kr --volume 38,38 --potential lj:0.0104,3.4,inf"}) {
+        st = run_cli(bad, out);
+        CHECK(st == 1 && out.find("error:") != std::string::npos && out.find("finite") != std::string::npos && out.find("[1/") == std::string::npos && out.find("E = ") == std::string::npos,
+              "%s: status %d out='%s'", bad, st, out.c_str());
+    }
+    // for the two worker deadlines infinity means "no deadline" and stays accepted
+    st = run_cli("relax A1 Cu --no-elastic --worker-timeout inf --worker-hello-timeout inf", out);
+    CHECK(st == 0 && out.find(" Cu: E = ") != std::string::npos, "relax with --worker-timeout inf: status %d out='%s'", st, out.c_str());
+    st = run_cli("search Cu Au --worker-timeout inf --T", out);   // parsed, then stopped by the next argument
+    CHECK(st == 1 && out.find("--T requires a value") != std::string::npos, "search --worker-timeout inf: status %d out='%s'", st, out.c_str());
+    st = run_cli("search Cu Au --volume 1.2e1,17 --T", out);
+    CHECK(st == 1 && out.find("--T requires a value") != std::string::npos, "search --volume 1.2e1,17: status %d out='%s'", st, out.c_str());
+    st = run_cli("relax A1 Ar --volume 40 --no-elastic --potential lj:1.04e-2,3.4,8.5", out);
+    CHECK(st == 0 && out.find(" Ar: E = -0.07762 eV/atom") != std::string::npos, "relax with lj:1.04e-2,3.4,8.5: status %d out='%s'", st, out.c_str());
+    // Numbers that are finite and still give none: the run stops with an error and prints no result. A volume of 1e308
+    // times four atoms overflows, and so do the squares of the forces when a well 1e153 eV deep is compressed.
+    st = run_cli("relax A1 Cu --no-elastic --volume 1e308", out);
+    CHECK(st == 2 && out.find("error: no cell can be set to a volume of 1e+308 A^3/atom") != std::string::npos && out.find("E = ") == std::string::npos, "relax --volume 1e308: status %d out='%s'", st, out.c_str());
+    st = run_cli("relax A1 Ar --volume 10 --potential lj:1e153,3.4,8.5", out);
+    CHECK(st == 2 && out.find("error: the relaxation stopped after ") != std::string::npos && out.find("is not finite") != std::string::npos && out.find("E = ") == std::string::npos && out.find("C11") == std::string::npos,
+          "relax with a well depth of 1e153 eV: status %d out='%s'", st, out.c_str());
 }
 
 // ---------------------------------------------------------------- io: writers must report stream errors (a02)

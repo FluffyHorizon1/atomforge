@@ -55,6 +55,12 @@
 - Neighbour list: `NeighborList::build` refuses a cell, a position or a cutoff that is not finite; they gave the energy
   0 of no pairs. It also refuses a cutoff that reaches 1e9 images of the cell or more along a lattice vector: a number
   that does not fit an `int` was converted to one, which has no defined result.
+- CLI: `search --T`, `search --volume`, `relax --volume` and `relax --fmax` refuse a value that is not finite (`inf`,
+  `nan`, or one that does not fit a double, such as `1e999`) with exit status 1; `inf` used to be accepted.
+  `--worker-timeout` and `--worker-hello-timeout` still take `inf` as "no deadline". The numbers of `--volume VA,VB` and
+  `--potential lj:EPS,SIGMA,RC` have to be numbers as a whole: `1e,17` was read as `1,17`. A volume no cell can have
+  (`--volume 1e308`) and a relaxation that meets a number that is not finite end with an error and exit status 2; `relax`
+  printed `V = nan` and `(converged)`, with exit status 0.
 - Lennard-Jones: `LennardJones` refuses a well depth, σ, cutoff or mass that is negative, zero or not finite, each on its
   own. Two negative well depths have a positive mixed one, so `lj:-1,3.4,8.5` ran as a well 1 eV deep and was recorded as
   `eps=-1.000000`.
