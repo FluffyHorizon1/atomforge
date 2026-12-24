@@ -72,12 +72,12 @@ struct MDResult {
     Structure final;
     double mean_T{0}, mean_P_GPa{0}, mean_epot_per_atom{0};
     double rms_disp{0};         // A, time-averaged RMS displacement from (drifting) reference
-    bool finite{true};          // false: a number of the run was not finite (it stopped there) or it had no step; the averages are NaN
+    bool finite{true};          // false: a number the run uses was not finite (it stopped there) or it had no step; the averages are NaN
 };
 
-// BAOAB Langevin integrator + optional Berendsen barostat. The run stops at the first number that is not finite (a
-// temperature it cannot survive, an energy model that returns NaN): such a state cannot be evaluated, and nothing after
-// it means anything. `finite` is false then and the averages are NaN.
+// BAOAB Langevin integrator + optional Berendsen barostat. The run stops at the first number it uses that is not finite
+// (a temperature it cannot survive, an energy model that returns NaN): nothing after it means anything. `finite` is
+// false then and the averages are NaN.
 inline MDResult run_md(Structure s, const Potential& pot, const MDOptions& o) {
     const int N = int(s.size());
     const double dt = o.dt_fs / units::time_fs;
@@ -182,11 +182,12 @@ inline ThermalCheck thermal_check(const Structure& relaxed, const Potential& pot
     int n = 1; while (int(relaxed.size()) * n * n * n < 96) ++n;
     Structure s0 = relaxed.supercell(n, n, n);
     const double e0 = evaluate(s0, pot).energy;
+    C.rms_disp = C.dE_quench_per_atom = C.max_site_shift = std::numeric_limits<double>::quiet_NaN();
+    C.finite = false;
+    if (!std::isfinite(e0)) return C;   // nothing to compare the quenched energy with
     MDOptions o; o.T = T; o.steps = steps; o.seed = seed;
     auto md = run_md(s0, pot, o);
     C.rms_disp = md.rms_disp;
-    C.dE_quench_per_atom = C.max_site_shift = std::numeric_limits<double>::quiet_NaN();
-    C.finite = false;
     if (!md.finite) return C;   // nothing to quench
     auto q = relax(md.final, pot, RelaxOptions{CellMode::Full, 2e-3, 4000});
     if (!q.finite) return C;    // where the quench stopped means nothing
@@ -206,7 +207,7 @@ inline ThermalCheck thermal_check(const Structure& relaxed, const Potential& pot
         mx = std::max(mx, norm(q.s.to_cart(e)));
     }
     C.max_site_shift = mx;
-    C.finite = std::isfinite(C.dE_quench_per_atom);   // the energy of the start can still be no number
+    C.finite = std::isfinite(C.dE_quench_per_atom);   // the difference of two huge energies can still overflow
     C.retained = C.finite && (C.dE_quench_per_atom > -0.005) && (mx < 0.5);
     return C;
 }

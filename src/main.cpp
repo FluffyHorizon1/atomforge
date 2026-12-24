@@ -76,7 +76,7 @@ static std::unique_ptr<Potential> make_potential(const std::string& spec, const 
     if (spec == "eam") return std::make_unique<ZhouEAM>(els);
     if (spec == "lj" || spec.rfind("lj:", 0) == 0) {
         LJParams p;
-        if (spec.size() > 3) {
+        if (spec != "lj") {   // "lj:" with nothing behind it is a list with too few numbers, not the default model
             double v[3];
             if (!read_numbers(spec.substr(3), 3, 0.0, v))
                 throw UsageError("--potential lj:EPS,SIGMA,RC expects three finite numbers > 0 (eV, A, A), got '" + spec + "'");

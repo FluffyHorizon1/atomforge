@@ -475,7 +475,7 @@ static void test_cli_args() {
     for (const char* bad : {"search Cu Au --T inf", "search Cu Au --T -inf", "search Cu Au --T nan", "search Cu Au --T 1e999", "search Cu Au --volume inf,17",
                             "search Cu Au --volume 12,1e999", "search Cu Au --volume nan,17", "search Cu Au --volume 1e,17", "search Cu Au --volume 12", "search Cu Au --volume 12,",
                             "search Cu Au --volume ,17", "search Cu Au --volume 12,17,3", "search Cu Au --volume 12,17x", "search Cu Au --volume -12,17", "relax A1 Cu --volume inf",
-                            "relax A1 Cu --volume nan", "relax A1 Cu --fmax inf", "relax A1 Ar --volume 40 --potential lj:inf,3.4,8.5", "relax A1 Ar --volume 40 --potential lj:0.0104,3.4,inf",
+                            "relax A1 Cu --volume nan", "relax A1 Cu --fmax inf", "relax A1 Ar --volume 40 --potential lj:", "relax A1 Ar --volume 40 --potential lj:inf,3.4,8.5", "relax A1 Ar --volume 40 --potential lj:0.0104,3.4,inf",
                             "relax A1 Ar --volume 40 --potential lj:1e200,3.4,8.5", "relax A1 Ar --volume 40 --potential lj:-1,3.4,8.5", "relax A1 Ar --volume 40 --potential lj:1e,3.4,8.5",
                             "relax A1 Ar --volume 40 --potential lj:0.0104,3.4", "relax A1 Ar --volume 40 --potential lj:0.0104,,8.5", "relax A1 Ar --volume 40 --potential lj:0.0104,3.4,8.5,1",
                             "relax A1 Ar --volume 40 --potential lj:0.0104,3.4,3", "search Ar Kr --volume 38,38 --potential lj:0.0104,3.4,inf"}) {
@@ -494,8 +494,10 @@ static void test_cli_args() {
     CHECK(st == 0 && out.find(" Ar: E = -0.07762 eV/atom") != std::string::npos, "relax with lj:1.04e-2,3.4,8.5: status %d out='%s'", st, out.c_str());
     // Numbers that are finite and still give none: the run stops with an error and prints no result. A volume of 1e308
     // times four atoms overflows, and so do the squares of the forces when a well 1e153 eV deep is compressed.
-    st = run_cli("relax A1 Cu --no-elastic --volume 1e308", out);
-    CHECK(st == 2 && out.find("error: no cell can be set to a volume of 1e+308 A^3/atom") != std::string::npos && out.find("E = ") == std::string::npos, "relax --volume 1e308: status %d out='%s'", st, out.c_str());
+    for (const char* v : {"1e308", "1e240"}) {
+        st = run_cli(std::string("relax A1 Cu --no-elastic --volume ") + v, out);
+        CHECK(st == 2 && out.find("error: no cell can be set to a volume of 1e+") != std::string::npos && out.find("E = ") == std::string::npos, "relax --volume %s: status %d out='%s'", v, st, out.c_str());
+    }
     st = run_cli("relax A1 Ar --volume 10 --potential lj:1e153,3.4,8.5", out);
     CHECK(st == 2 && out.find("error: the relaxation stopped after ") != std::string::npos && out.find("is not finite") != std::string::npos && out.find("E = ") == std::string::npos && out.find("C11") == std::string::npos,
           "relax with a well depth of 1e153 eV: status %d out='%s'", st, out.c_str());
@@ -734,15 +736,16 @@ static void nonfinite_geometry(const ZhouEAM& cu, const Structure& s) {
     wide.deform(Mat3::diag(1e30, 1e30, 1e30));
     CHECK(vast.finite() && thrown_by([&] { nl.build(vast, 5.0); }) == "neighbour list: the cell is too large to compute with" && evaluate(wide, cu).energy == 0, "a cell 1e80 times larger must be refused, one 1e30 times larger is a gas of atoms");
 
-    // a volume that gives no cell: the product with the number of atoms overflows, or next to nothing is left
+    // a volume that gives no cell: the product with the number of atoms overflows, the square of a face area does, or
+    // next to nothing is left
     int volumes = 0;
-    for (double v : {1e308, inf, nan, 0.0, -12.0, 1e-15, 1e-320}) {
+    for (double v : {1e308, 1e307, 1e231, inf, nan, 0.0, -12.0, 1e-15, 1e-320}) {
         Structure t = proto("A1", 0, 0);
         volumes += starts_with(thrown_by([&] { detail::scale_to_volume(t, v); }), "no cell can be set to a volume of ");
     }
     Structure t = proto("A1", 0, 0);
     detail::scale_to_volume(t, 11.8);
-    CHECK(volumes == 7 && std::abs(t.volume() / 4 - 11.8) < 1e-12, "%d of 7 impossible volumes are refused; 11.8 A^3/atom gives %.15g", volumes, t.volume() / 4);
+    CHECK(volumes == 9 && std::abs(t.volume() / 4 - 11.8) < 1e-12, "%d of 9 impossible volumes are refused; 11.8 A^3/atom gives %.15g", volumes, t.volume() / 4);
 }
 
 // Relaxation: a model that goes wrong has not converged, and the loop stops at its first evaluation that is not finite.
@@ -872,13 +875,13 @@ static void nonfinite_thermal(const ZhouEAM& cu, const Structure& s) {
     CHECK(whole.finite && whole.mean_T > 100 && whole.mean_T < 2000 && std::isfinite(whole.mean_P_GPa) && whole.mean_epot_per_atom < -3 && whole.rms_disp > 0.01, "the control run: %.0f K, %.3f eV/atom", whole.mean_T, whole.mean_epot_per_atom);
     CHECK(no_virial.calls == 2 && !part.finite && std::isnan(part.mean_T) && std::isnan(part.mean_P_GPa) && std::isnan(part.mean_epot_per_atom) && std::isnan(part.rms_disp),
           "a run without a virial or a barostat: %g K, %g GPa, %g eV/atom, %g A", part.mean_T, part.mean_P_GPa, part.mean_epot_per_atom, part.rms_disp);
-    // only the energy of the start is wrong: every later number is good, but there is nothing to compare them with
+    // only the energy of the start is wrong: every later number would be good, but there is nothing to compare them with
     for (double e0 : {-inf, inf, nan}) {
         long calls = 0;
         const Altered bad(cu, [&](const Structure&, EvalResult& r) { if (++calls == 1) r.energy = e0; });
         const auto C = thermal_check(s, bad, 600, 20);
-        CHECK(!C.finite && !C.retained && !std::isfinite(C.dE_quench_per_atom) && C.max_site_shift < 0.05, "a start energy of %g: retained %d, dE %g, shift %g",
-              e0, int(C.retained), C.dE_quench_per_atom, C.max_site_shift);
+        CHECK(calls == 1 && !C.finite && !C.retained && std::isnan(C.rms_disp) && std::isnan(C.dE_quench_per_atom) && std::isnan(C.max_site_shift), "a start energy of %g: retained %d, dE %g, shift %g after %ld evaluations",
+              e0, int(C.retained), C.dE_quench_per_atom, C.max_site_shift, calls);
     }
 }
 
@@ -893,7 +896,7 @@ static void nonfinite_phonons(const ZhouEAM& cu, const Structure& s) {
           "the control phonon check of fcc Cu: %s, max %.2f THz", phonon_status(fine).c_str(), fine.max_THz);
     const auto no_result = [](const PhononCheck& P) {
         return !P.finite && !P.stable && !P.assessed && P.n_imag == 0 && std::isnan(P.min_THz) && std::isnan(P.max_THz) && std::isnan(P.gamma_acoustic_THz) && std::isnan(P.asr_violation) &&
-               phonon_status(P) == "not assessed (the forces gave frequencies that are not finite)";
+               phonon_status(P) == "not assessed (not finite)";
     };
     for (long n : {0L, 1L, 23L})   // the first evaluation, the second and the last of 24
         for (auto what : kWrongKinds) {

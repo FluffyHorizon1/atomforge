@@ -26,9 +26,11 @@ inline Structure cubic(double a = 1.0) { Structure s; s.cell = Mat3::diag(a, a, 
 inline void scale_to_volume(Structure& s, double vol_per_atom) {
     const double f = std::cbrt(vol_per_atom * s.size() / s.volume());
     s.deform(Mat3::diag(f, f, f));
-    // 1e308 A^3/atom times four atoms is no number, and neither is the volume of the cell then; a cell below 1e-14 A^3 is
-    // singular to inverse(). Say so here, where the cause is known. A negative volume would give a mirrored cell.
-    if (!(vol_per_atom > 0) || !(s.volume() >= 1e-14)) {
+    // 1e308 A^3/atom times four atoms is no number, and neither is the volume of the cell then. Above about 1e230 A^3/atom
+    // the square of a face area overflows, and the width of the cell comes out as 0. A cell below 1e-14 A^3 is singular to
+    // inverse(). Say so here, where the cause is known. A negative volume would give a mirrored cell.
+    const Vec3 w = face_widths(s.cell);
+    if (!(vol_per_atom > 0) || !(s.volume() >= 1e-14) || !(w.x > 0) || !(w.y > 0) || !(w.z > 0)) {
         char v[32];
         std::snprintf(v, sizeof v, "%g", vol_per_atom);
         throw std::runtime_error(std::string("no cell can be set to a volume of ") + v + " A^3/atom");

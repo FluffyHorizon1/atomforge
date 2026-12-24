@@ -75,9 +75,10 @@ inline Vec3 face_widths(const Mat3& cell) {
 // Brute force O(N^2 * images): fine for the cell sizes used in structure search (<~1000 atoms).
 // Positions need not be wrapped: the image range grows with how far atoms lie outside the home cell (cost grows with it, so
 // long simulations should still wrap; run_md does).
-// build() throws std::runtime_error for a cell, a position or a cutoff that is not finite, and for a cutoff that reaches
-// 1e9 images of the cell or more along a lattice vector. The loops would find no pair in the first case, and the energy
-// of no pairs is a finite 0. They count the images in an int, for which the second can be too many.
+// build() throws std::runtime_error for a cell, a position or a cutoff that is not finite. With such a cell the loops would
+// find no pair, and the energy of no pairs is 0; with one such position they would leave out that atom, and the energy
+// would be that of the others. It also throws for a cutoff that reaches 1e9 images of the cell or more along a lattice
+// vector: the loops count them in an int.
 struct NeighborList {
     struct Pair { int i, j; Vec3 shift; };   // r_ij = pos[j] + shift - pos[i]
     std::vector<Pair> pairs;
@@ -98,7 +99,7 @@ struct NeighborList {
         // the actual spread of the fractional coordinates. For positions inside one cell (spread < 1) floor(rl / w + spread)
         // <= ceil(rl / w), so the range, the pairs found, and their order are identical to before.
         const Mat3 inv_t = transpose(inverse(s.cell));
-        if (!(w.x > 0) || !(w.y > 0) || !(w.z > 0)) throw std::runtime_error("neighbour list: the cell is too large to compute with");   // a face area overflows
+        if (!(w.x > 0) || !(w.y > 0) || !(w.z > 0)) throw std::runtime_error("neighbour list: the cell is too large to compute with");   // the square of a face area overflows
         double fmin[3] = {0, 0, 0}, fmax[3] = {0, 0, 0};
         for (std::size_t i = 0; i < s.size(); ++i) {
             const Vec3 f = inv_t * s.pos[i];

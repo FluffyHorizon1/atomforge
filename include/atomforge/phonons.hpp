@@ -223,7 +223,7 @@ struct PhononCheck {
 // "dynamically stable", "dynamically UNSTABLE" (imaginary modes found, whatever the grid), or "not assessed (...)".
 inline std::string phonon_status(const PhononCheck& P) {
     if (!P.computed) return "not computed";
-    if (!P.finite) return "not assessed (the forces gave frequencies that are not finite)";
+    if (!P.finite) return "not assessed (not finite)";
     if (P.n_imag > 0) return "dynamically UNSTABLE";
     if (!P.assessed) return "not assessed (" + std::to_string(P.n[0]) + "x" + std::to_string(P.n[1]) + "x" + std::to_string(P.n[2]) +
                             " supercell too small; use >= 2 per direction and faces >= one cutoff apart)";
