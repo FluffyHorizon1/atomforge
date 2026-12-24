@@ -264,24 +264,51 @@ def cmd_best():
     return 0
 
 
+def count_density_calls():
+    """A list that gets the number of k-points of every call of PySCF's multigrid density routine. Call this before
+    the first SCF: the worker wraps the routine as it finds it, so each of its blocks passes this counter."""
+    import numpy as np
+    from pyscf.pbc.dft.multigrid import multigrid
+    routine = multigrid._eval_rhoG
+    calls = []
+
+    def counted(mydf, dm_kpts, hermi=1, kpts=np.zeros((1, 3)), *args, **kwargs):
+        calls.append(len(np.reshape(kpts, (-1, 3))))
+        return routine(mydf, dm_kpts, hermi, kpts, *args, **kwargs)
+
+    multigrid._eval_rhoG = counted
+    return calls
+
+
+def blocks_used(calls, nk, block, cycles):
+    """True if every density of an SCF was built from blocks of at most `block` of the mesh's `nk` k-points."""
+    size = min(block, nk)
+    return bool(calls) and max(calls) <= size and len(calls) >= -(-nk // size) * cycles
+
+
 def cmd_scf():
     sys.path.insert(0, os.path.join(ROOT, "quantum"))
     import nial_pyscf_convergence as study
     with open(CACHE) as f:
         cache = json.load(f)
     # The recorded wall times for these three cells add up to about 90 s at 4 threads. The fourth run is NiAl again
-    # in blocks of 3 of its 8 k-points (3 + 3 + 2): PySCF's density routine is wrapped for that, and a PySCF release
-    # that changes the routine should fail here.
+    # in blocks of 3 of its 8 k-points (3 + 3 + 2). The worker wraps PySCF's density routine for that, so the calls of
+    # the routine are counted: equal energies alone would not show that the blocks were used.
     threads = 4
+    calls = count_density_calls()
     failures = []
     for system, polarised, block in (("Ni", True, study.K_BLOCK), ("Al", False, study.K_BLOCK),
                                      ("NiAl", False, study.K_BLOCK), ("NiAl", False, 3)):
         kk = key(system, SZV, 2, 0.005, 400.0)
         stored = cache[kk]
         study.K_BLOCK = block
+        calls.clear()
         info = study.run(system, SZV, 2, 0.005, 400.0, polarised, threads)
-        if block == 3 and "k-block=3" not in info["name"]:
-            failures.append("%s: the blocked run did not use its blocks (%s)" % (kk, info["name"]))
+        print("%s: %d cycles, density routine called %d times with at most %d of %d k-points"
+              % (kk, info["cycles"], len(calls), max(calls, default=0), info["nk"]))
+        if not blocks_used(calls, info["nk"], block, info["cycles"]):
+            failures.append("%s: the densities were not built from blocks of at most %d k-points (calls: %s ...)"
+                            % (kk, block, calls[:6]))
         for field in ("e", "f", "e_zero"):
             diff = abs(info[field] - stored[field])
             print("%s %s: rerun %.12f, stored %.12f, |diff| %.3e Ha" % (kk, field, info[field], stored[field], diff))
