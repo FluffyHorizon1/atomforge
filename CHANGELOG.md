@@ -68,7 +68,8 @@
   found no pairs, and the energy was 0; with one such position it left that atom out, and the energy was that of the
   others (−9.20 instead of −14.16 eV for four atoms of fcc Cu). It also refuses a cutoff that reaches 1e9 images of the
   cell or more along a lattice vector, and a cell too large to compute its face widths: numbers that do not fit an `int`
-  were converted to one, which has no defined result.
+  were converted to one, which has no defined result. A list that refuses a structure stays as it was: after a cell
+  without a volume it had no pairs left, and gave the structure it was built for the energy 0.
 - CLI: `search --T`, `search --volume`, `relax --volume` and `relax --fmax` refuse a value that is not finite (`inf`,
   `nan`, or one that does not fit a double, such as `1e999`) with exit status 1; `inf` used to be accepted.
   `--worker-timeout` and `--worker-hello-timeout` still take `inf` as "no deadline". The numbers of `--volume VA,VB` and

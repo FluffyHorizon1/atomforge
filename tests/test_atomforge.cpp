@@ -752,6 +752,19 @@ static void nonfinite_geometry(const ZhouEAM& cu, const Structure& s) {
     const std::string too_large = "neighbour list: the cell is too large to compute with";
     CHECK(vast.finite() && thrown_by([&] { nl.build(vast, 5.0); }) == too_large && face_widths(rod.cell).x > 0 && thrown_by([&] { nl.build(rod, 5.0); }) == too_large && evaluate(wide, cu).energy == 0,
           "a cell 1e80 times larger must be refused, one 1e30 times larger is a gas of atoms");
+    // A list that refuses a structure for its cell or for the number of images still serves the one it was built for.
+    Structure endless = s, flat = s;
+    endless.deform(Mat3::diag(1e110, 1e110, 1e110));   // its volume overflows as well, and the widths are NaN
+    flat.cell = Mat3{};
+    const std::pair<const Structure*, std::string> others[] = {{&vast, too_large}, {&rod, too_large}, {&endless, too_large}, {&thin, many}, {&far, many}, {&flat, "singular matrix"}};
+    for (const auto& o : others) {
+        NeighborList kept = good;
+        const std::string why = thrown_by([&] { (void)cu.evaluate(*o.first, kept); });
+        const double after = cu.evaluate(s, kept).energy;
+        CHECK(why == o.second && after == e, "a list built for a good structure says '%s' to another, and gives the good one %g eV then (%g)", why.c_str(), after, e);
+    }
+    NeighborList kept = good;
+    CHECK(thrown_by([&] { kept.build(s, 1e300); }) == many && kept.cutoff == good.cutoff && kept.pairs.size() == good.pairs.size() && !kept.needs_rebuild(s), "a list that refuses a cutoff of 1e300 A has %zu pairs and the cutoff %g then", kept.pairs.size(), kept.cutoff);
 
     // a volume that gives no cell: the product with the number of atoms overflows, the square of a face area does, or
     // next to nothing is left
@@ -979,7 +992,7 @@ static void nonfinite_phonons(const ZhouEAM& cu, const Structure& s) {
             const auto P = phonon_check(F, po.imag_tol_THz);
             bool nan_phi = true;
             for (double x : F.phi) nan_phi = nan_phi && std::isnan(x);
-            CHECK(bad.calls == n + 1 && P.evaluations == n + 1 && !F.finite && nan_phi && no_result(P), "phonons from a model that goes wrong (kind %d) after %ld evaluations: stable %d, assessed %d, min %g, max %g after %ld evaluations: %s",
+            CHECK(bad.calls == n + 1 && P.evaluations == n + 1 && !F.finite && nan_phi && std::isnan(F.asr_violation) && no_result(P), "phonons from a model that goes wrong (kind %d) after %ld evaluations: stable %d, assessed %d, min %g, max %g after %ld evaluations: %s",
                   int(what), n, int(P.stable), int(P.assessed), P.min_THz, P.max_THz, bad.calls, phonon_status(P).c_str());
         }
     // an infinite mass gives every mode the frequency 0, which is not below any tolerance

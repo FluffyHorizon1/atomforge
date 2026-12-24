@@ -103,6 +103,7 @@ inline ForceConstants force_constants(const Structure& cell, const Potential& po
         FC.asr_violation = std::max(FC.asr_violation, std::abs(s));
         FC.phi[(3 * i + a) * 3 * Ns + 3 * i + b] -= s;
     }
+    if (!FC.finite) FC.asr_violation = std::numeric_limits<double>::quiet_NaN();   // std::max skips a NaN
     // shortest supercell images of every (i, j) pair
     FC.images.assign(Np * Ns, {});
     const Mat3& L = FC.super.cell;
