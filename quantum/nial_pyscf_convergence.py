@@ -2,12 +2,12 @@
 """Convergence study: formation energies of B2 NiAl and L1_2 Ni3Al with the pyscf backend of quantum/worker.py.
 
 Periodic Kohn-Sham DFT, PBE, GTH pseudopotentials (Ni q18, Al q3), Gaussian basis, Fermi smearing. Three total energies
-per setting, all at the experimental lattice constants:
+per setting, at the experimental lattice constants (the energy-volume sets 8-eos* scale them by 0.98 to 1.02):
 
     fcc Ni   a = 3.524 A, 4-atom cubic cell, spin-polarised (KUKS)
     fcc Al   a = 4.050 A, 4-atom cubic cell, spin-restricted
     B2 NiAl  a = 2.887 A, 2-atom cubic cell, spin-restricted (one setting is repeated spin-polarised)
-    L1_2 Ni3Al  a = 3.572 A, 4-atom cubic cell with Al at the corner, spin-polarised (set 9-ni3al)
+    L1_2 Ni3Al  a = 3.572 A, 4-atom cubic cell with Al at the corner, spin-polarised (sets 9-ni3al* and 8-eos-ni3al*)
 
     E_f = E(NiAl)/2 - E(Ni)/8 - E(Al)/8,  E_f = E(Ni3Al)/4 - 3 E(Ni)/16 - E(Al)/16      eV per atom
 
@@ -100,8 +100,10 @@ SETS_NI3AL = {
     "9-ni3al-magnetic-cutoff": [(b, k, s, c) for b, k, s, higher in CUTOFF_ROWS["Ni3Al"] for c in (CUT,) + higher],
     "9-ni3al-magnetic-k": [(DZVP, k, 0.0025, CUT) for k in (6, 8, 10, 12)],
 }
-# energy-volume scans for the relaxed lattice constants: lattice constant = experiment * scale
+# energy-volume scans for the relaxed lattice constants: lattice constant = experiment * scale. B2 NiAl at the smearing
+# of its best estimate; L1_2 Ni3Al at 0.0025 Ha, where it is ferromagnetic, with its references at the same settings.
 EOS_SETS = {"8-eos": (DZVP, 6, 0.005, CUT), "8-eos-k8": (DZVP, 8, 0.005, CUT)}
+EOS_NI3AL = {"8-eos-ni3al": (DZVP, 6, 0.0025, CUT), "8-eos-ni3al-k8": (DZVP, 8, 0.0025, CUT)}
 SCALES = (0.98, 0.99, 1.0, 1.01, 1.02)
 
 
@@ -283,7 +285,11 @@ def eos(name, settings, cache, path, threads, compute, compounds=("NiAl",)):
     fit = {}
     for system in ("Ni", "Al") + tuple(compounds):
         pts = [need(system, basis, k, sigma, cut, POLARISED[system], cache, path, threads, compute, x) for x in SCALES]
-        if any(p is None or "error" in p for p in pts):
+        bad = ["x%g: %s" % (x, p["error"]) for x, p in zip(SCALES, pts) if p and "error" in p]
+        if bad:
+            print("%-6s failed: %s" % (system, "; ".join(bad)))
+            continue
+        if any(p is None for p in pts):
             print("%-6s (not computed)" % system)
             continue
         cell0 = structures()[system]
@@ -310,7 +316,7 @@ def eos(name, settings, cache, path, threads, compute, compounds=("NiAl",)):
 
 
 def main():
-    allsets = sorted(SETS) + sorted(SETS_NI3AL) + sorted(EOS_SETS)
+    allsets = sorted(SETS) + sorted(SETS_NI3AL) + sorted(EOS_SETS) + sorted(EOS_NI3AL)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cache", default="results/NiAl_pyscf_convergence.json")
     ap.add_argument("--threads", type=int, default=4)
@@ -354,6 +360,9 @@ def main():
     for name in sorted(SETS_NI3AL):
         if o.set is None or name in o.set:
             table(name, SETS_NI3AL[name], cache, o.cache, o.threads, not o.table, compound="Ni3Al")
+    for name in sorted(EOS_NI3AL):
+        if o.set is None or name in o.set:
+            eos(name, EOS_NI3AL[name], cache, o.cache, o.threads, not o.table, compounds=("Ni3Al",))
     if o.set is None:
         summary(cache)
 
