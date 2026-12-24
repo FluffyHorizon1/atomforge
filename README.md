@@ -174,7 +174,7 @@ wrong shape or a NaN raises `ExternalPotentialError` with the end of that log; i
 | backend | what it is | needs |
 |---------|------------|-------|
 | `lj` | the truncated-and-shifted Lennard-Jones of `include/atomforge/lj.hpp`, pure Python with periodic images | python3 |
-| `pyscf` | periodic Kohn–Sham DFT with the probe's settings; analytic forces and stress; `--spin-polarised`, `--multigrid`, `--ke-cutoff` | numpy, pyscf |
+| `pyscf` | periodic Kohn–Sham DFT with the probe's settings; analytic forces and stress; `--spin-polarised`, `--multigrid` with `--multigrid-k-block`, `--ke-cutoff` | numpy, pyscf |
 | `mace` | a MACE foundation model through ASE (`--model` name or file); a machine-learned potential, not DFT | numpy, ase, mace-torch |
 
 From the command line:
@@ -293,8 +293,11 @@ worker's own (`worker.PySCF.scf` with `--multigrid`), run for the energy only on
 bridge itself does not use. The multigrid integrator reproduces the standard one's energies to a few 10⁻⁶ Ha per cell
 and is 4 to 14 times faster for these orthogonal cells, but 6.5 times slower for the non-orthogonal 1-atom fcc cell,
 which is why the fcc references use their cubic cells (`quantum/check_pyscf_multigrid.py`,
-`results/pyscf_multigrid_check.txt`). In the two tables below, the error terms in the last column are computed from the
-unrounded energies of the record.
+`results/pyscf_multigrid_check.txt`). Its memory grows with the number of k-points of the full mesh, and the 12×12×12
+mesh of fcc Ni did not fit in 14 GB; the script therefore builds the density in blocks of at most 256 k-points, which
+gives the same energy to 10⁻¹¹ Ha per cell (`quantum/check_pyscf_multigrid_kblock.py`,
+`results/pyscf_multigrid_kblock_check.txt`). In the two tables below, the error terms in the last column are computed
+from the unrounded energies of the record.
 
 **B2 NiAl.**
 

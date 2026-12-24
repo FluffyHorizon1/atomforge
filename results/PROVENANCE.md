@@ -41,6 +41,14 @@ UTC, at commit 517d362 with `quantum/` unmodified (in a second worktree of the r
 versions but not the date, the command or the commit. Nothing else computed during the run; file edits and agents'
 arithmetic ran alongside.
 
+## `pyscf_multigrid_kblock_check.txt`
+
+The unedited output of `python3 quantum/check_pyscf_multigrid_kblock.py --threads 4`, whose header gives the date,
+command, commit and host. It ran from 23:37 to 23:59 UTC with `quantum/` unmodified, in a second worktree, with the
+system Python and nothing else computing; file edits and git commands ran alongside. An earlier start of the same check,
+stopped after its first case, timed the SCF of B2 NiAl in blocks at 70 s, against 82 s in the record, so the wall
+times are good to about 15%. Commit fcfe263 is on the branch of pull request #71.
+
 ## `pyscf_odd_electron_check.txt`
 
 The unedited output of `python quantum/check_pyscf_odd_electrons.py` (about 1.5 min with 2 threads), run on 2026-12-17 at
@@ -83,14 +91,15 @@ entries above plus these, written in the script's own format.
 - 2026-12-03, 13:03 to 15:02 UTC, commit 328883b, `--set 8-eos-ni3al`: an energy-volume scan of L1₂ Ni₃Al with its
   references (DZVP, 6×6×6, 0.0025 Ha). The set belongs to #26: the script had it at that commit and does not have it
   at the commit that added these rows. Its three SCFs at the experimental lattice constants (Ni, Al, Ni₃Al) are the
-  400 Ha row of `9-ni3al-magnetic-cutoff`; the rest of the scan is not in the committed cache. Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.10GHz), Linux
-  6.18.44-fc-v1157, pyscf 2.15.1, numpy 2.5.5, Python 3.13.18. A review of the repository by several agents ran on the
-  same machine at the time (reading files, fetching sources, short commands), so these three wall times are upper
-  bounds.
+  400 Ha row of `9-ni3al-magnetic-cutoff`; the rest of the scan is not in the committed cache. Host: 4 cores (Intel(R)
+  Xeon(R) Processor @ 2.10GHz), Linux 6.18.44-fc-v1157, pyscf 2.15.1, numpy 2.5.5, Python 3.13.18. A read-only review
+  of the repository ran on the same machine at the time (reading files, fetching sources, short commands), so these
+  three wall times are upper bounds.
 - 2026-12-17, 18:55 to 19:43 UTC, commit 1b9f0ae, `--set 1-cutoff-basis` (six SCFs at 800 Ha) and then
   `--set 9-ni3al-magnetic-cutoff` (three at 800 Ha). Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.30GHz), Linux
   6.18.44-fc-v2771, pyscf 2.15.1, numpy 2.5.3, Python 3.13.18 (system Python, no virtualenv). No other SCF ran. Two
-  reprints of the table (19:04 and 19:19 UTC) ran alongside, and so did agents reading files and doing arithmetic.
+  reprints of the table (19:04 and 19:19 UTC) ran alongside, and so did a read-only review of the repository (reading
+  files, short scripts).
 - 2026-12-23, 16:03 to 16:57 UTC, commit 284fced, `--set 1-cutoff-basis` (three SCFs at 1200 Ha) and then
   `--set 9-ni3al-magnetic-cutoff` (three at 1200 Ha). Host: 4 cores (Intel(R) Xeon(R) Processor @ 2.10GHz), Linux
   6.18.44-fc-v5705, pyscf 2.15.1, numpy 2.5.3, Python 3.13.18 (system Python, no virtualenv). No other SCF ran; file
@@ -114,8 +123,8 @@ not of the SCFs; a reprint computes nothing.
 The wall times are those of single SCFs (energies only) on 4 threads. Two of the first 100 shared the machine with
 other work: an 8-second build of the CLI at the lowest priority (14:33 UTC), and, during the L1₂ Ni₃Al SCF at
 10×10×10, C++ builds at the lowest priority and about five minutes of the bridge's C++ tests, some at priority 10
-(18:19 to 18:34 UTC), so that SCF's wall time is somewhat high. File edits and agents reading files, searching the web
-and doing arithmetic ran alongside many of them.
+(18:19 to 18:34 UTC), so that SCF's wall time is somewhat high. File edits, reading files, searching the web
+and arithmetic ran alongside many of them.
 
 ## `CuAg_run.txt`, `CuAu_run.txt` and `NiAl_run.txt`
 

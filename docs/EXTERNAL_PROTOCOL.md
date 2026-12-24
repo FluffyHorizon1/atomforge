@@ -130,7 +130,8 @@ which any other worker may do differently while speaking protocol 1.
 ```
 python3 quantum/worker.py lj    [--epsilon 0.0104[,EPS_B,...]] [--sigma 3.40[,SIG_B,...]] [--rc 8.5] [--mass 39.948] [--reply virial|stress]
 python3 quantum/worker.py pyscf [--basis gth-szv] [--pseudo gth-pbe] [--xc pbe] [--kpts 2,2,2] [--smearing 0.01] [--threads N]
-                                [--conv-tol 1e-9] [--max-cycle 100] [--ke-cutoff HA] [--multigrid]
+                                [--conv-tol 1e-9] [--max-cycle 100] [--ke-cutoff HA]
+                                [--multigrid [--multigrid-k-block N]]
                                 [--spin-polarised [--init-polarisation 0.2]]
 python3 quantum/worker.py mace  [--model medium|FILE] [--device cpu] [--threads N]
 python3 quantum/worker.py --check pyscf     # exit 0 if usable here, 77 if its packages are missing
@@ -156,9 +157,11 @@ python3 quantum/worker.py --check pyscf     # exit 0 if usable here, 77 if its p
   would add an electron to make pairs and compute a charged cell without saying so. `--multigrid` runs the SCF with
   PySCF's multigrid integrator, whose energy matches the standard integrator's to a few 10⁻⁶ Ha per cell; it is 4 to
   14 times faster for the orthogonal B2 NiAl and 4-atom fcc Ni cells and 6.5 times slower for the non-orthogonal 1-atom
-  fcc Ni cell (`results/pyscf_multigrid_check.txt`). The forces and the
-  stress are always computed with the standard integrator. `--ke-cutoff` sets the plane-wave cutoff of the
-  density grid in Hartree (default: PySCF's estimate from the basis).
+  fcc Ni cell (`results/pyscf_multigrid_check.txt`). Its memory grows with the number of k-points of the full mesh;
+  `--multigrid-k-block N` builds the density from blocks of at most N k-points instead of all at once, which gives the
+  same energy from less memory in more time (`results/pyscf_multigrid_kblock_check.txt`). The forces and the stress are
+  always computed with the standard integrator. `--ke-cutoff` sets the plane-wave cutoff of the density grid in Hartree
+  (default: PySCF's estimate from the basis).
 - `mace` uses a MACE foundation model through ASE, in double precision. `--model` is a name that `mace_mp` knows, which
   is downloaded on first use, inside the handshake, so the first start can need more than the default 60 s handshake
   timeout (`--worker-hello-timeout S`), or the path of a model file. For a file the handshake `name` is

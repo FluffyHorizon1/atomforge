@@ -72,6 +72,11 @@
   its command; the recording scripts print their date, command and commit (`quantum/provenance.py`), and
   `results/PROVENANCE.md`, written by hand afterwards, gives what earlier records leave out about their commands and the
   conditions of their timings.
+- `quantum/worker.py pyscf --multigrid-k-block N`: PySCF's multigrid integrator builds the density from blocks of at
+  most N k-points instead of all of them at once, which bounds its memory; the 12×12×12 mesh of the 4-atom fcc Ni cell
+  did not fit in 14 GB. On 6×6×6 meshes, four blocks give the energies of B2 NiAl and fcc Ni to 10⁻¹¹ Ha per cell, and
+  the peak memory of the Ni run falls from 3.9 to 2.3 GB (`quantum/check_pyscf_multigrid_kblock.py`,
+  `results/pyscf_multigrid_kblock_check.txt`). `quantum/nial_pyscf_convergence.py` uses blocks of 256.
 - `quantum/worker.py pyscf`: `--spin-polarised` with `--init-polarisation` (KUKS, reply field `moment`), `--multigrid`,
   `--ke-cutoff`, `--max-cycle`. `quantum/worker.py mace`: `--model` accepts a file, `--threads`; versions and the model's
   SHA-256 go to the log. The protocol is unchanged.

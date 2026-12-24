@@ -17,8 +17,9 @@ best   Recompute both best estimates and their error bars from the JSON, without
        docs/EAM_LIMITATIONS.md must be that value rounded to three decimal places.
        Python only.
 
-scf    Rerun SZV, 2x2x2, 400 Ha for Ni, Al and NiAl and match the stored
-       energies to 1e-8 Ha. Needs PySCF (exit 77 without it).
+scf    Rerun SZV, 2x2x2, 400 Ha for Ni, Al and NiAl, and for NiAl once more with
+       the density built in blocks of k-points (worker.py --multigrid-k-block),
+       and match the stored energies to 1e-8 Ha. Needs PySCF (exit 77 without it).
 """
 import difflib
 import json
@@ -268,13 +269,19 @@ def cmd_scf():
     import nial_pyscf_convergence as study
     with open(CACHE) as f:
         cache = json.load(f)
-    # The recorded wall times for these three cells add up to about 90 s at 4 threads.
+    # The recorded wall times for these three cells add up to about 90 s at 4 threads. The fourth run is NiAl again
+    # in blocks of 3 of its 8 k-points (3 + 3 + 2): PySCF's density routine is wrapped for that, and a PySCF release
+    # that changes the routine should fail here.
     threads = 4
     failures = []
-    for system, polarised in (("Ni", True), ("Al", False), ("NiAl", False)):
+    for system, polarised, block in (("Ni", True, study.K_BLOCK), ("Al", False, study.K_BLOCK),
+                                     ("NiAl", False, study.K_BLOCK), ("NiAl", False, 3)):
         kk = key(system, SZV, 2, 0.005, 400.0)
         stored = cache[kk]
+        study.K_BLOCK = block
         info = study.run(system, SZV, 2, 0.005, 400.0, polarised, threads)
+        if block == 3 and "k-block=3" not in info["name"]:
+            failures.append("%s: the blocked run did not use its blocks (%s)" % (kk, info["name"]))
         for field in ("e", "f", "e_zero"):
             diff = abs(info[field] - stored[field])
             print("%s %s: rerun %.12f, stored %.12f, |diff| %.3e Ha" % (kk, field, info[field], stored[field], diff))
