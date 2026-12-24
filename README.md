@@ -25,8 +25,8 @@ a committed record, and a default build gives other Monte Carlo entries than tha
 
 Options: `-DATOMFORGE_NATIVE=ON` adds `-march=native` (off by default, so binaries are portable);
 `-DATOMFORGE_BUILD_TESTS=OFF` skips the `tests/` suite (the CLI `validate` CTest entry is always registered). Tests run with `ctest --test-dir build --output-on-failure`
-(93 s for all 46 entries run one at a time on a 4-core cloud machine whose `python3` has neither PySCF nor MACE, so that
-`external_pyscf`, `external_mace`, `nial_results_table` and `nial_results_scf` are skipped; 43 s for the 39 entries left
+(93 s for all 47 entries run one at a time on a 4-core cloud machine whose `python3` has neither PySCF nor MACE, so that
+`external_pyscf`, `external_mace`, `nial_results_table` and `nial_results_scf` are skipped; 43 s for the 40 entries left
 by `ctest -LE slow`, the last two of those four still skipped; see [Testing](#testing)).
 
 Every candidate is written as **POSCAR** (VASP / Quantum ESPRESSO via ASE) and **extended XYZ** (OVITO, ASE).
@@ -115,10 +115,10 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
 
 `ctest` runs five C++ test programs, `tests/test_atomforge.cpp`, `tests/test_external.cpp`, `tests/test_phonons.cpp`,
 `tests/test_materials_contract.cpp` and `tests/test_eam_limits.cpp` (custom `CHECK` macros, one CTest entry per group),
-four Python checks, `tests/check_nial_results.py` (the three `nial_results_*` entries),
+five Python checks, `tests/check_nial_results.py` (the three `nial_results_*` entries),
 `tests/check_multigrid_kblock.py` (`multigrid_kblock_options`), `tests/check_results_provenance.py`
-(`results_provenance`) and `tests/check_ctest_skips.py` (`ctest_skip_policy`), and the CLI's own `validate` entry.
-Labels are shown in brackets:
+(`results_provenance`), `tests/check_ctest_skips.py` (`ctest_skip_policy`) and `tools/gen_params.py --check`
+(`zhou04_params_table`), and the CLI's own `validate` entry. Labels are shown in brackets:
 
 | group | what it checks |
 |-------|----------------|
@@ -159,6 +159,7 @@ Labels are shown in brackets:
 | `multigrid_kblock_options` [unit, qa, pyscf] | `tests/check_multigrid_kblock.py`: `quantum/check_pyscf_multigrid_kblock.py` refuses a `--block` of 0, below 0 or of all 216 k-points of its mesh before any SCF runs; `quantum/worker.py pyscf` refuses `--multigrid-k-block` when it is negative or given without `--multigrid`; and the number of density calls that `nial_results_scf` accepts has an upper bound as well as a lower one. Without the `pyscf` module the worker part is left out |
 | `results_provenance` [unit, qa] | every top-level `results/*.txt` and `results/*.json` is named in `results/PROVENANCE.md` and has a date, a command, a commit and a host. Historical files without all four are an explicit allow-list in `tests/check_results_provenance.py`; they must be named all the same |
 | `ctest_skip_policy` [unit, ci] | `tests/check_ctest_skips.py --self-test`: the rule CI applies to CTest's JUnit report, tried on three built-in reports. A skipped `external_pyscf`, which is on the allow-list, is accepted; a skipped `external` is reported; a test that ran is not counted as skipped |
+| `zhou04_params_table` [unit, qa] | `tools/gen_params.py --check`: `include/atomforge/zhou04_params.hpp` is what the script generates from `tools/zhou04_paper_params.csv`, and no file of the source tree has the SHA-256 of the GPL-2.0 LAMMPS `EAM_code` listing that was removed from `tools/`. An edited copy of the listing is not recognised, and `.git`, `out`, `__pycache__` and build directories are not searched; nothing is written or downloaded |
 | `structure_misc` [unit] | composition, fraction and supercell bookkeeping; errors for unknown elements, prototypes and parent lattices |
 | `io` [unit] | writers throw `cannot write` on unwritable paths; POSCAR, extended XYZ and `report.json` writers checked against the in-memory structure, `report.json` parsed as strict JSON (every string escaped, the element and potential names included; bytes that are not UTF-8 written as U+FFFD, with `json_escape` checked on every ASCII byte and on both sides of every edge of the UTF-8 byte ranges; non-finite numbers as `null`, finite ones to six significant digits; empty and real search results) |
 | `materials_method` [materials, unit] | the sidecar's `atomforge_computed.fidelity`, caveat and placeholder reasons follow the potential: the EAM text exactly as before, and `classical-lj`, `external` or `unknown` with no mention of EAM otherwise; the EAM and LJ names come from the potentials themselves |
@@ -178,8 +179,8 @@ as skipped. `external_json` and `external_cli_args` do not need it, and `externa
 checks through the worker. `external_pyscf` is also skipped without the `pyscf` module, as are `nial_results_table` and
 `nial_results_scf`, and `external_mace` without `mace-torch` or without a model file named by `ATOMFORGE_MACE_MODEL`.
 The entries that are Python scripts (`nial_results_table`, `nial_results_best`, `nial_results_scf`,
-`multigrid_kblock_options`, `results_provenance` and `ctest_skip_policy`) cannot start without `python3`; CTest then
-counts them as failed (`Not Run`), not as skipped.
+`multigrid_kblock_options`, `results_provenance`, `ctest_skip_policy` and `zhou04_params_table`) cannot start without
+`python3`; CTest then counts them as failed (`Not Run`), not as skipped.
 
 In CI a skip is not a pass. The `gcc`, `clang`, `werror` and `asan+ubsan` jobs run `tests/check_ctest_skips.py` on
 CTest's JUnit report, and it fails the job for any skipped test outside its allow-list: `external_pyscf`, `external_mace`,
