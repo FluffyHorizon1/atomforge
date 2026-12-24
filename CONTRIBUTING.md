@@ -19,7 +19,7 @@ By contributing, you confirm that you have the right to submit the change and th
 
 ## Build and test
 
-Current `main` builds the CLI only. There is no CTest suite on `main` yet (that work lives on unmerged branches such as `chore/atomforge-tests-suite` and `ci/actions-ctest`).
+`main` builds the CLI and the CTest suite in `tests/` together (`-DATOMFORGE_BUILD_TESTS=OFF` leaves the suite out).
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
@@ -28,11 +28,15 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 ./build/atomforge search Cu Au      # full binary search -> results/CuAu/
 ```
 
-Please run `./build/atomforge validate` before opening a pull request. If your branch also has the CTest suite:
+Please run `./build/atomforge validate` and the test suite before opening a pull request:
 
 ```bash
 ctest --test-dir build --output-on-failure
 ```
+
+The README's [Testing](README.md#testing) section lists the entries and their labels; `ctest --test-dir build -LE slow`
+leaves out the slow ones. Several entries need `python3`, and CI fails on a skipped test outside the allow-list of
+`tests/check_ctest_skips.py`.
 
 ## Code style
 
