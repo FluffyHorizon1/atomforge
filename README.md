@@ -16,8 +16,12 @@ elements ──► prototypes (L1₂, L1₀, L1₁, B2, D0₃, C15, B1) ──�
 cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 ./build/atomforge validate          # 17 elements vs experiment; exits non-zero on any failure
 ./build/atomforge relax L1_2 Cu Au  # one structure + elastic constants
-./build/atomforge search Cu Au      # full binary search -> results/CuAu/ (report.json, POSCAR, extxyz)
+./build/atomforge search Cu Au --out out/CuAu   # full binary search -> out/CuAu/ (report.json, POSCAR, extxyz)
 ```
+
+`search` writes into the directory given with `--out` (`out/` is in `.gitignore`). Without `--out` it writes to
+`results/<A><B>/` under the current directory: run from the repository root, `search Cu Au` overwrites `results/CuAu/`,
+a committed record, and a default build gives other Monte Carlo entries than that record (`results/PROVENANCE.md`).
 
 Options: `-DATOMFORGE_NATIVE=ON` adds `-march=native` (off by default, so binaries are portable);
 `-DATOMFORGE_BUILD_TESTS=OFF` skips the `tests/` suite (the CLI `validate` CTest entry is always registered). Tests run with `ctest --test-dir build --output-on-failure`
@@ -31,7 +35,7 @@ Hull structures can go straight to DFT for verification.
 ## Materials sidecar (`forge.materials.v0`)
 
 ```bash
-./build/atomforge search Cu Au --materials   # also writes results/CuAu/materials-contract-CuAu.json
+./build/atomforge search Cu Au --out out/CuAu --materials   # also writes out/CuAu/materials-contract-CuAu.json
 ```
 
 Writes the interchange sidecar defined in qpuforge
@@ -82,9 +86,12 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
   comparison but are not pass/fail criteria.
 * **Cu–Au:** the search independently rediscovers the experimentally known ordered phases Cu₃Au (L1₂, a = 3.750 Å,
   matching experiment), CuAu (L1₀) and CuAu₃ (L1₂). All are on the hull and pass the mechanical and thermal checks.
-  It also predicts extra hcp-based phases, which are likely artefacts of the potential. (The test suite only checks the
-  Cu₃Au lattice constant and, on a reduced search, that L1₂ Cu₃Au is bound and the hull is consistent. The full
-  Cu–Au result above is a recorded run in `results/`, not a test.)
+  It also predicts three extra phases, which are on the hull and pass the same checks: Cu₇Au and Cu₂Au, which are
+  hcp-based and likely artefacts of the potential, and CuAu₂, which is fcc-based. (The test suite checks part of this:
+  the Cu₃Au lattice constant (`relax`); on reduced searches, that L1₂ Cu₃Au is bound and the hull is consistent (`hull`)
+  and that an L1₂ candidate reaches `STABLE (on hull, mechanically + thermally + dynamically stable)`
+  (`phonons_search`); and that `relax L1_2 Cu Au` is Born-stable (`cli`). The full Cu–Au result above is a recorded run
+  in `results/`, not a test.)
 * **Cu–Ag:** all formation energies positive, so immiscible, as observed (recorded run in `results/`, not a test).
 * **Ni–Al: fails with the EAM.** The generic mixing rule gives formation energies near zero or positive (B2 NiAl:
   +0.07 eV/atom), where calorimetry gives −0.685 eV/atom (−0.60 to −0.70 across methods): an error of about
@@ -155,8 +162,8 @@ CLI's own `validate` entry. Labels are shown in brackets:
 | `materials_roundtrip` [materials, unit] | write, then parse: numbers survive, as does a label with a quote, a backslash and a tab; NaN is written as `null`; a worker name and a label with bytes that are not UTF-8 still give a sidecar that is UTF-8, with U+FFFD for each such byte; the top-level keys keep their fixed order; an empty hull still gives valid JSON; the test's own parser rejects malformed and truncated text |
 | `materials_real_search` [materials, physics, slow] | the sidecar of a real Cu–Au search (no Monte Carlo, one solid-solution seed, 200 MD steps): its references and hull phases equal the `SearchResult` (chemical potentials, ids, formation energies, and C11, C44 and verdict of the screened phases), the placeholders are still flagged, and a second run of the search gives a byte-identical sidecar |
 
-It does not cover the Monte Carlo ordering search beyond the reduced hull and CLI runs, or MD thermodynamics beyond the
-shift-invariance check.
+It does not cover the Monte Carlo ordering search beyond the reduced runs in `hull`, `io`, `cli` and `external_search`,
+or MD thermodynamics beyond the shift-invariance check.
 
 The groups that start the Python worker (`external`, `external_relax`, `external_errors`, `external_search`,
 `external_cli`, `external_pyscf` and `external_mace`) need `python3`: without it they exit with 77, which CTest reports as
@@ -454,8 +461,10 @@ interleaving requests. `report.json` names the backend in `"potential"` (for exa
 
 That run made 785 worker calls in 14.8 s, and the native `--potential lj` search gives identical energies and volumes
 (test `external_search`). `--volume VA,VB` sets the starting volumes per atom for elements outside the Zhou04 table.
-`--prototypes`, `--no-ss` and `--no-mc` cut the candidate list. That matters at DFT cost, because a full search makes
-several thousand evaluations (2347 for an Ar–Kr search with all prototypes, one fcc solid solution and one fcc MC run, LJ cut off at 5 Å, 18 candidates).
+`--prototypes`, `--no-ss` and `--no-mc` cut the candidate list. That matters at DFT cost: with the default options the
+Monte Carlo stage alone makes about 4e5 evaluations (21 runs of 400 sweeps over 48 sites). Even a search cut down in
+`SearchOptions` to all prototypes, one fcc solid solution and one fcc MC run of one sweep, with 50 MD steps and Γ-only
+phonons, made 2347 (Ar–Kr, LJ cut off at 5 Å, 18 candidates).
 
 For QPU materials (Al/AlOx junction barriers, Nb and Ta surface oxides, TiN, the Si substrate) EAM is not enough. (Which of these the EAM can treat at all: [docs/EAM_LIMITATIONS.md](docs/EAM_LIMITATIONS.md).)
 Oxides, nitrides and covalent solids need DFT or reactive potentials.

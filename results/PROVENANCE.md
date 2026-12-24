@@ -4,7 +4,8 @@ Every other file in `results/` is the unedited output of the command that made i
 was written by hand on 2026-11-28, after the runs, from the shell history of the session that ran them, and has had
 entries added by hand for later runs. It gives what a record leaves out about its own command and the conditions under
 which its timings were taken. The scripts that make
-records now print their date, command and commit themselves (`quantum/provenance.py`).
+records now print their date, command and commit themselves (`quantum/provenance.py`), except
+`quantum/check_pyscf_fd.py` and `quantum/pyscf_dft_probe.py`, which print none of the three.
 
 Unless an entry says otherwise, a run below used one host: 4 cores (Intel(R) Xeon(R) Processor @ 2.30GHz), 15 GB,
 Linux 6.18.44, Python 3.13.18 in a virtualenv with pyscf 2.15.1 and numpy 2.5.5, and for MACE mace-torch 0.3.17, torch
@@ -66,6 +67,9 @@ The k = 3 run in it is spin-restricted with 3 electrons on 27 k-points, an odd t
 orbitals for 82 electrons (3.037 per cell), a charged cell, so its E = −2.011505 Ha is not the energy of fcc Al: the
 unrestricted SCF gives −2.024568 Ha (`pyscf_odd_electron_check.txt`). Its timings stand. `quantum/worker.py` now
 refuses such a run.
+
+The run used another host than the one named at the top of this file: a 2-core cloud machine (README, "Toward the
+quantum level").
 
 ## `NiAl_pyscf_convergence.txt` and `NiAl_pyscf_convergence.json`
 

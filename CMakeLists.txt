@@ -8,7 +8,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 # Host-specific codegen; leave OFF for reproducible CI and release binaries.
-option(ATOMFORGE_NATIVE "Enable -march=native for the CLI" OFF)
+option(ATOMFORGE_NATIVE "Enable -march=native for the CLI, test_atomforge and test_materials_contract" OFF)
 option(ATOMFORGE_BUILD_TESTS "Build the tests/ CTest suite (the CLI validate test is always registered)" ON)
 
 # --- forge.materials.v0 sidecar: record the git commit ("unknown" outside a git checkout).
@@ -192,8 +192,9 @@ if(ATOMFORGE_BUILD_TESTS)
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
-# #51: every results/*.txt and results/*.json carries date, command, commit and host,
-# and is named in results/PROVENANCE.md, unless tests/check_results_provenance.py allow-lists it.
+# #51: every results/*.txt and results/*.json is named in results/PROVENANCE.md, and carries date,
+# command, commit and host unless tests/check_results_provenance.py allow-lists it. The allow-list
+# lifts only that header rule: an allow-listed file must still be named.
 # No SKIP_RETURN_CODE: a missing python3 fails the test. The plain ctest jobs pick this up;
 # the label-filtered pyscf and mace jobs run it explicitly.
 if(ATOMFORGE_BUILD_TESTS)
