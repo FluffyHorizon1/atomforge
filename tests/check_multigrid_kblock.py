@@ -3,8 +3,8 @@
 
     python3 tests/check_multigrid_kblock.py
 
-1. quantum/check_pyscf_multigrid_kblock.py rejects --block 0 and negative values with argparse's error and exit 2,
-   before any SCF runs; its default --block is accepted.
+1. quantum/check_pyscf_multigrid_kblock.py rejects --block 0, negative values and a block of the whole mesh (216
+   k-points) with argparse's error and exit 2, before any SCF runs; its default --block is accepted.
 2. quantum/worker.py pyscf rejects --multigrid-k-block N (N > 0) without --multigrid, as it rejects a negative N:
    exit 2 and an error reply on the protocol stream. With --multigrid, or with N = 0, it starts.
 3. blocks_used() of tests/check_nial_results.py has an upper bound on the number of calls it accepts.
@@ -34,10 +34,11 @@ def run(args, stdin=""):
 
 
 def check_block_option():
-    for value in ("0", "-3"):
+    for value, message in (("0", "--block must be a positive number of k-points, got 0"),
+                           ("-3", "--block must be a positive number of k-points, got -3"),
+                           ("216", "--block must be fewer than the 216 k-points of the mesh, got 216")):
         code, stdout, stderr = run([CHECK, "--block", value])
-        if code != 2 or "--block must be a positive number of k-points, got %s" % value not in stderr \
-                or "Traceback" in stderr or stdout:
+        if code != 2 or message not in stderr or "Traceback" in stderr or stdout:
             fail("--block %s: exit %d, stdout %r, stderr %r" % (value, code, stdout, stderr))
         else:
             print("ok   --block %s rejected: exit 2, %s" % (value, stderr.strip().splitlines()[-1]))
@@ -89,7 +90,7 @@ def check_blocks_bound():
     # (calls, nk, block, cycles, expected). The first four are the counts of nial_results_scf on pyscf 2.15.1:
     # cycles + 2 densities, each in ceil(nk / size) calls.
     cases = [
-        ([8] * 9, 8, 256, 7, True),        # Ni, unblocked
+        ([3, 3, 2] * 9, 8, 3, 7, True),    # Ni, spin-polarised, in blocks of 3
         ([8] * 5, 8, 256, 3, True),        # Al, unblocked
         ([8] * 10, 8, 256, 8, True),       # NiAl, unblocked
         ([3, 3, 2] * 10, 8, 3, 8, True),   # NiAl in blocks of 3

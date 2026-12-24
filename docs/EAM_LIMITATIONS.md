@@ -63,7 +63,7 @@ record's ordered prototypes no longer match the code. The message says which REA
 which result files to update together.
 
 Both kinds of backend now give Ni–Al the right sign and size through `ExternalPotential` (README, "Ni–Al through the
-bridge"): periodic DFT (PySCF, PBE with GTH pseudopotentials) gives B2 NiAl −0.638 ± 0.008 eV/atom
+bridge"): periodic DFT (PySCF, PBE with GTH pseudopotentials) gives B2 NiAl −0.635 ± 0.006 eV/atom
 (`results/NiAl_pyscf_convergence.txt`), and a MACE foundation model, a machine-learned potential, gives −0.66 eV/atom and
 puts NiAl and L1₂ Ni₃Al on the hull (`results/NiAl_mace_*`). The acceptance test therefore went to the backends rather
 than replacing this pin: `external_mace` asserts the B2 formation energy for MACE, and `eam_nial` stays as it is, because

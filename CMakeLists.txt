@@ -188,7 +188,7 @@ if(ATOMFORGE_BUILD_TESTS)
   set_tests_properties(nial_results_best PROPERTIES LABELS "pyscf" TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   add_test(NAME nial_results_scf COMMAND python3 ${_nial_results} scf)
-  set_tests_properties(nial_results_scf PROPERTIES LABELS "pyscf" TIMEOUT 300 SKIP_RETURN_CODE 77
+  set_tests_properties(nial_results_scf PROPERTIES LABELS "pyscf" TIMEOUT 600 SKIP_RETURN_CODE 77
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 

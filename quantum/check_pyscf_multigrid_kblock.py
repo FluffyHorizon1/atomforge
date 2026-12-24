@@ -48,6 +48,9 @@ def main():
     # --child is this script's own whole-mesh run, which passes BLOCK 0; --block is the blocked run's block size.
     if not o.child and o.block < 1:
         ap.error("--block must be a positive number of k-points, got %d" % o.block)
+    # A block that holds the whole mesh is no block: the "blocked" run would repeat the whole-mesh run.
+    if not o.child and o.block >= K ** 3:
+        ap.error("--block must be fewer than the %d k-points of the mesh, got %d" % (K ** 3, o.block))
     if o.child:
         child(o.child[0], o.child[1] == "1", int(o.child[2]), o.threads)
         return
