@@ -8,8 +8,9 @@
 //   test_eam_limits eam_scope   Which elements the EAM can treat at all: 17 metals. O, N, Si and Nb (the QPU stack's oxides, nitride,
 //                               substrate and a second superconductor) have no parameters; asking for them is an error, not a guess.
 //
-// The pins are the values recorded in results/NiAl/report.json (potential Zhou04-EAM); eam_nial also checks that file against a fresh
-// computation, so the committed record cannot drift from the code unnoticed.
+// The pins are the values recorded in results/NiAl/report.json (potential Zhou04-EAM); eam_nial also checks the ten ordered prototypes
+// of that file against a fresh computation, so that part of the committed record cannot drift from the code unnoticed. The record's
+// solid-solution and Monte Carlo entries are not checked; step 3 of test_eam_nial says why.
 #include "atomforge/atomforge.hpp"
 #include "json_mini.hpp"
 #include <chrono>
@@ -22,6 +23,7 @@
 #include <filesystem>
 #include <fstream>
 #include <poll.h>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -44,10 +46,11 @@ using namespace atomforge;
 static int g_fail = 0, g_pass = 0;
 #define CHECK(cond, ...) do { if (cond) { ++g_pass; } else { ++g_fail; std::printf("  FAIL %s:%d  ", __FILE__, __LINE__); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
 
-// What to do if a pin below fails. Printed with every failure of the group.
+// What to do if a pin, an inequality or the comparison with the record below fails. Printed with each of those failures.
 static const char* kUpdate =
     "the EAM Ni-Al known failure has CHANGED. If that is intended (new potential, fixed mixing), update together: the pins in "
-    "tests/test_eam_limits.cpp, README.md 'Ni-Al: fails', docs/EAM_LIMITATIONS.md, and results/NiAl/ (regenerate with the PROVENANCE command). "
+    "tests/test_eam_limits.cpp, README.md 'Ni-Al: fails', docs/EAM_LIMITATIONS.md, and the record, results/NiAl/ with results/NiAl_run.txt "
+    "(made by `atomforge search Ni Al`; results/PROVENANCE.md gives the build of the committed one). "
     "If it is not intended, a change to the potential, the relaxation or the prototypes moved a number that was meant to stay put.";
 
 // Experiment, README "Validation": B2 NiAl forms with about -0.6 eV/atom.
@@ -60,7 +63,9 @@ static constexpr double kEfB2 = 0.0676393, kEhullB2 = 0.0738018, kMuNi = -4.45, 
 static constexpr double kEfL10 = 0.0162, kEfL11 = 0.0121;
 static constexpr double kBoundFloor = -0.05;   // no Ni-Al prototype or hull vertex may bind by more than 50 meV/atom (experiment: ~600)
 static constexpr double kTolPin = 2e-3;       // eV/atom: tight enough that any change to the potential or relaxation shows
-static constexpr double kTolRecord = 1e-6;    // fresh computation vs the committed report.json: the same code, so equal
+static constexpr double kTolRecord = 1e-6;    // fresh computation vs the committed report.json: the same code, so equal to the 6
+                                              // significant digits of the record, which round |Ef| < 1 eV/atom by at most 5e-7
+static constexpr int kPrototypes = 10;        // ordered prototypes of a binary search; the record has the same ten
 
 static SearchResult nial_prototypes() {
     SearchOptions o;
@@ -116,7 +121,11 @@ static void test_eam_nial() {
     double hull_min = 0; for (const auto& h : R.hull) hull_min = std::min(hull_min, h.ef);
     CHECK(R.hull.size() == 3 && hull_min > kBoundFloor, "prototype hull has %zu vertices (pinned 3: Ni, L1_2 NiAl3, Al), deepest Ef %+.5f; %s", R.hull.size(), hull_min, kUpdate);
 
-    // 3. The committed record (results/NiAl/report.json) says the same as the code.
+    // 3. The committed record (results/NiAl/report.json) says the same as the code: each of its ten ordered prototypes, B2 among
+    //    them, has the formation energy computed here. The record's solid-solution and Monte Carlo entries are not compared.
+    //    This test does not compute them (they need the full search, which takes minutes), and the Monte Carlo ones depend on
+    //    the build: the record is from a -march=native build (results/PROVENANCE.md), and a build without that flag, such as
+    //    CI's, anneals to other orderings, with MC-bcc NiAl3, the deepest hull point, at -11.2 instead of -10.4 meV/atom.
     const std::string path = std::string(ATOMFORGE_SOURCE_DIR) + "/results/NiAl/report.json";
     std::ifstream f(path);
     CHECK(bool(f), "cannot open %s", path.c_str());
@@ -124,13 +133,24 @@ static void test_eam_nial() {
     std::stringstream ss; ss << f.rdbuf();
     const mini_json::Value J = mini_json::parse(ss.str());
     CHECK(J.at("potential").s == "Zhou04-EAM", "results/NiAl/report.json potential is %s", J.at("potential").s.c_str());
-    bool found = false;
+    std::set<std::string> compared;   // labels of the record's prototypes that were found among the computed ones
+    double max_diff = 0;
     for (const auto& c : J.at("candidates").a) {
-        if (c.at("label").s != "B2 NiAl") continue;
-        found = true;
-        CHECK(std::abs(c.at("ef").n - b2->ef) < kTolRecord, "results/NiAl/report.json B2 NiAl ef %.7f vs computed %.7f", c.at("ef").n, b2->ef);
+        if (c.at("source").s != "prototype") continue;
+        const std::string& label = c.at("label").s;
+        const Candidate* fresh = nullptr;
+        for (const auto& k : R.candidates) if (k.source == "prototype" && k.label == label) fresh = &k;
+        CHECK(fresh != nullptr, "results/NiAl/report.json prototype %s is not among the computed prototypes; %s", label.c_str(), kUpdate);
+        if (!fresh) continue;
+        CHECK(compared.insert(label).second, "results/NiAl/report.json lists the prototype %s twice", label.c_str());
+        const double diff = std::abs(c.at("ef").n - fresh->ef);
+        max_diff = std::max(max_diff, diff);
+        CHECK(diff < kTolRecord, "results/NiAl/report.json %s ef %.7f vs computed %.7f; %s", label.c_str(), c.at("ef").n, fresh->ef, kUpdate);
     }
-    CHECK(found, "results/NiAl/report.json has no B2 NiAl candidate");
+    std::printf("  record: %zu ordered prototypes of results/NiAl/report.json compared, largest Ef difference %.1e eV/atom\n", compared.size(), max_diff);
+    CHECK(compared.count(b2->label) == 1, "results/NiAl/report.json has no B2 NiAl prototype");
+    CHECK(int(compared.size()) == kPrototypes && n_proto == kPrototypes, "results/NiAl/report.json has %zu of the %d computed prototypes; both numbers should be %d; %s",
+          compared.size(), n_proto, kPrototypes, kUpdate);
 }
 
 static void test_eam_scope() {
