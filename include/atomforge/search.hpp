@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <functional>
+#include <limits>
 #include <numeric>
 #include <iostream>
 #include <set>
@@ -108,18 +109,22 @@ inline Structure mc_supercell(const std::string& parent, int sp) {
 }
 } // namespace detail
 
-// Simulated annealing over site occupancies on a fixed (Vegard-scaled, isotropically relaxed) lattice.
+// Simulated annealing over site occupancies on a fixed (Vegard-scaled, isotropically relaxed) lattice. An occupancy
+// without a finite energy is never taken, and every other one is better than a start without one: a NaN would refuse
+// every later step, and minus infinity too.
 inline Structure mc_ordering(Structure s, const Potential& pot, int ia, int ib, double xb, int sweeps, std::mt19937& rng) {
     randomize_occupancy(s, ia, ib, xb, rng);
     // isotropic volume relaxation at random occupancy gives a sensible lattice for the alloy
-    {   // keep ideal sites; only adopt the relaxed volume
-        const double v1 = relax(s, pot, RelaxOptions{CellMode::Hydrostatic, 5e-3, 500}).s.volume();
+    const auto r = relax(s, pot, RelaxOptions{CellMode::Hydrostatic, 5e-3, 500});
+    if (r.finite) {   // keep ideal sites; only adopt the relaxed volume, if there is one
+        const double v1 = r.s.volume();
         const double f = std::cbrt(v1 / s.volume());
         s.deform(Mat3::diag(f, f, f));
     }
     const int N = int(s.size());
     NeighborList nl;
     double E = pot.evaluate(s, nl).energy;
+    if (!std::isfinite(E)) E = std::numeric_limits<double>::infinity();
     std::vector<int> As, Bs;
     for (int i = 0; i < N; ++i) (s.species[i] == ib ? Bs : As).push_back(i);
     if (As.empty() || Bs.empty()) return s;
@@ -133,7 +138,7 @@ inline Structure mc_ordering(Structure s, const Potential& pot, int ia, int ib, 
         const int a = pa(rng), b = pb(rng);
         std::swap(s.species[As[a]], s.species[Bs[b]]);
         const double En = pot.evaluate(s, nl).energy;
-        if (En <= E || U(rng) < std::exp(-(En - E) / kT)) {
+        if (std::isfinite(En) && (En <= E || U(rng) < std::exp(-(En - E) / kT))) {
             E = En; std::swap(As[a], Bs[b]);
             if (E < Ebest) { Ebest = E; best = s; }
         } else {
@@ -141,6 +146,14 @@ inline Structure mc_ordering(Structure s, const Potential& pot, int ia, int ib, 
         }
     }
     return best;
+}
+
+// The order of a listing: by composition, then by formation energy, with a candidate that has no finite energy after the
+// others of its composition.
+inline bool listed_before(const Candidate& a, const Candidate& b) {
+    if (a.x != b.x) return a.x < b.x;
+    if (std::isfinite(a.ef) && std::isfinite(b.ef)) return a.ef < b.ef;
+    return std::isfinite(a.ef) && !std::isfinite(b.ef);
 }
 
 // Verdict of the stability screen for a screened candidate. With phonons: imaginary modes make it "UNSTABLE (imaginary
@@ -170,6 +183,8 @@ inline SearchResult binary_search(const std::string& A, const std::string& B, co
         throw std::runtime_error("binary_search: the potential's elements must be {" + A + ", " + B + "}");
     if (!opt.volume_per_atom.empty() && (opt.volume_per_atom.size() != 2 || !(opt.volume_per_atom[0] > 0) || !(opt.volume_per_atom[1] > 0)))
         throw std::runtime_error("binary_search: volume_per_atom needs two positive volumes (A, B)");
+    if (opt.phonons && !std::isfinite(opt.phonon_opt.imag_tol_THz))   // phonon_check refuses it too, but only after the whole search
+        throw std::runtime_error("binary_search: phonon_opt.imag_tol_THz must be finite");
     if (opt.volume_per_atom.empty() && (!ZhouEAM::lookup(A) || !ZhouEAM::lookup(B)))
         throw std::runtime_error("binary_search: no Zhou04 reference volume for " + std::string(ZhouEAM::lookup(A) ? B : A) + "; set volume_per_atom");
     auto vegard = [&](double xb) {
@@ -248,6 +263,7 @@ inline SearchResult binary_search(const std::string& A, const std::string& B, co
             // keep a single averaged entry (the representative is the lowest seed; energy = mean)
             Candidate avg = R.candidates[best_k];
             avg.e_per_atom = sumE / opt.ss_seeds;
+            avg.converged = avg.converged && std::isfinite(avg.e_per_atom);   // one seed without an energy, and the mean has none
             avg.label = "SS-" + parent + " (avg of " + std::to_string(opt.ss_seeds) + ") " + detail::formula(A, B, avg.relaxed, ia, ib);
             R.candidates.resize(R.candidates.size() - opt.ss_seeds);
             avg.id = next_id++ ;

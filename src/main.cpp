@@ -318,7 +318,7 @@ static int cmd_search(int argc, char** argv) {
     }
 
     auto sorted = R.candidates;
-    std::sort(sorted.begin(), sorted.end(), [](auto& a, auto& b) { return a.x < b.x || (a.x == b.x && a.ef < b.ef); });
+    std::sort(sorted.begin(), sorted.end(), listed_before);
     std::printf("\n%s-%s  (%s)   refs: %s (%.4f eV), %s (%.4f eV)\n", A.c_str(), B.c_str(), R.potential.c_str(), R.refA.c_str(), R.muA, R.refB.c_str(), R.muB);
     std::printf("%4s  %-34s %-15s %6s %10s %10s\n", "id", "structure", "source", "x_B", "Ef meV/at", "Ehull");
     for (const auto& c : sorted) {

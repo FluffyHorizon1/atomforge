@@ -114,7 +114,7 @@ inline MDResult run_md(Structure s, const Potential& pot, const MDOptions& o) {
         }
         remove_com();
         for (int i = 0; i < N; ++i) s.pos[i] += v[i] * (0.5 * dt);
-        // a velocity, a force or (through the barostat) a virial that is not finite has reached the positions by now
+        // a velocity or a force of the start that is not finite has reached the positions by now; later ones stop the run below
         if (!s.finite() || !std::isfinite(ev.energy)) { R.finite = false; break; }
         // Keep coordinates bounded so the neighbour-list image range (and cost) does not grow as atoms diffuse. Only atoms that
         // have left the home cell by more than one full cell are wrapped, so trajectories that stay near the cell are untouched
@@ -136,6 +136,7 @@ inline MDResult run_md(Structure s, const Potential& pot, const MDOptions& o) {
         double K = 0; for (int i = 0; i < N; ++i) K += 0.5 * m[i] * dot(v[i], v[i]);
         const double V = s.volume();
         const double P = (2 * K - (ev.virial(0, 0) + ev.virial(1, 1) + ev.virial(2, 2))) / (3 * V) * units::eV_per_A3_to_GPa;
+        if (!std::isfinite(P)) { R.finite = false; break; }   // every force is in it; the barostat would clamp an infinite one to a finite step
         if (o.barostat) {
             double mu = 1.0 - o.compressibility_per_GPa * (o.dt_fs / o.tau_p_fs) * (0.0 - P) / 3.0;
             mu = std::clamp(mu, 0.995, 1.005);
@@ -151,8 +152,7 @@ inline MDResult run_md(Structure s, const Potential& pot, const MDOptions& o) {
         }
     }
     R.mean_T = sumT / nsamp; R.mean_P_GPa = sumP / nsamp; R.mean_epot_per_atom = sumE / nsamp; R.rms_disp = sumD / nsamp;
-    // What the last evaluation gave reaches only the averages. Without a step they are 0/0, and velocities that are finite
-    // can have squares that are not.
+    // The energy of the last evaluation reaches only the averages, and without a step they are 0/0.
     R.finite = R.finite && std::isfinite(R.mean_T) && std::isfinite(R.mean_P_GPa) && std::isfinite(R.mean_epot_per_atom) && std::isfinite(R.rms_disp);
     if (!R.finite) {
         R.mean_T = R.mean_P_GPa = R.mean_epot_per_atom = R.rms_disp = std::numeric_limits<double>::quiet_NaN();

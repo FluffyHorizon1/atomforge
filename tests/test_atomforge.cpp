@@ -649,14 +649,15 @@ static std::string escape_by_decoding(const std::string& s) {
 
 // ---------------------------------------------------------------- numbers that are not finite in the stability screen
 // An energy model that goes wrong after its first `good` evaluations, as one can outside the range it was made for: NaN
-// for the energy, for one force component, for every force or for one virial component, or an infinite energy or force.
+// for the energy, for one force component, for every force or for one virial component, or infinity for one of them. With
+// `until` it is right again after that evaluation.
 struct GoesWrong final : Potential {
-    enum What { EnergyNaN, ForceNaN, AllForcesNaN, VirialNaN, EnergyInf, ForceInf };
-    const Potential& base; long good; What what; mutable long calls{0};
-    GoesWrong(const Potential& b, long n, What w) : base(b), good(n), what(w) {}
+    enum What { EnergyNaN, ForceNaN, AllForcesNaN, VirialNaN, EnergyInf, ForceInf, EnergyMinusInf, VirialInf, VirialMinusInf };
+    const Potential& base; long good; What what; long last; mutable long calls{0};
+    GoesWrong(const Potential& b, long n, What w, long until = std::numeric_limits<long>::max()) : base(b), good(n), what(w), last(until) {}
     EvalResult evaluate(const Structure& s, NeighborList& nl) const override {
         EvalResult r = base.evaluate(s, nl);
-        if (++calls <= good) return r;
+        if (++calls <= good || calls > last) return r;
         const double nan = std::numeric_limits<double>::quiet_NaN();
         const double inf = std::numeric_limits<double>::infinity();
         if (what == EnergyNaN) r.energy = nan;
@@ -664,6 +665,9 @@ struct GoesWrong final : Potential {
         else if (what == AllForcesNaN) for (auto& f : r.forces) f = Vec3{nan, nan, nan};
         else if (what == VirialNaN) r.virial(1, 1) = nan;
         else if (what == EnergyInf) r.energy = inf;
+        else if (what == EnergyMinusInf) r.energy = -inf;
+        else if (what == VirialInf) r.virial(1, 1) = inf;
+        else if (what == VirialMinusInf) r.virial(1, 1) = -inf;
         else r.forces[0].y = inf;
         return r;
     }
@@ -672,16 +676,18 @@ struct GoesWrong final : Potential {
     double mass(int species) const override { return base.mass(species); }
     std::string name() const override { return base.name(); }
 };
-static const GoesWrong::What kWrongKinds[] = {GoesWrong::EnergyNaN, GoesWrong::ForceNaN, GoesWrong::AllForcesNaN, GoesWrong::VirialNaN, GoesWrong::EnergyInf, GoesWrong::ForceInf};
+static const GoesWrong::What kWrongKinds[] = {GoesWrong::EnergyNaN, GoesWrong::ForceNaN, GoesWrong::AllForcesNaN, GoesWrong::VirialNaN, GoesWrong::EnergyInf,
+                                              GoesWrong::ForceInf, GoesWrong::EnergyMinusInf, GoesWrong::VirialInf, GoesWrong::VirialMinusInf};
+static bool only_virial(GoesWrong::What what) { return what == GoesWrong::VirialNaN || what == GoesWrong::VirialInf || what == GoesWrong::VirialMinusInf; }
 
-// A model whose answers `change` alters, for chosen structures or evaluations, and which can report another cutoff.
+// A model whose answers `change` alters, for chosen structures or evaluations, and which can report another cutoff or mass.
 struct Altered final : Potential {
-    const Potential& base; std::function<void(const Structure&, EvalResult&)> change; double rc;
-    Altered(const Potential& b, std::function<void(const Structure&, EvalResult&)> f, double cutoff = 0) : base(b), change(std::move(f)), rc(cutoff) {}
+    const Potential& base; std::function<void(const Structure&, EvalResult&)> change; double rc; const double* m;
+    Altered(const Potential& b, std::function<void(const Structure&, EvalResult&)> f, double cutoff = 0, const double* mass = nullptr) : base(b), change(std::move(f)), rc(cutoff), m(mass) {}
     EvalResult evaluate(const Structure& s, NeighborList& nl) const override { EvalResult r = base.evaluate(s, nl); change(s, r); return r; }
     double cutoff() const override { return rc > 0 ? rc : base.cutoff(); }
     const std::vector<std::string>& elements() const override { return base.elements(); }
-    double mass(int species) const override { return base.mass(species); }
+    double mass(int species) const override { return m ? *m : base.mass(species); }
     std::string name() const override { return base.name(); }
 };
 
@@ -721,6 +727,12 @@ static void nonfinite_geometry(const ZhouEAM& cu, const Structure& s) {
     const std::string many = "neighbour list: the cutoff reaches more periodic images of the cell than can be counted";
     CHECK(thrown_by([&] { nl.build(s, 1e300); }) == many && thrown_by([&] { nl.build(thin, 5.0); }) == many && thrown_by([&] { nl.build(far, 5.0); }) == many,
           "too many periodic images must be refused");
+    // A cell whose volume or faces overflow has face widths of 0 or NaN, which would ask for endless images. One that is
+    // merely huge has no neighbours, and the energy of that is 0.
+    Structure vast = s, wide = s;
+    vast.deform(Mat3::diag(1e80, 1e80, 1e80));
+    wide.deform(Mat3::diag(1e30, 1e30, 1e30));
+    CHECK(vast.finite() && thrown_by([&] { nl.build(vast, 5.0); }) == "neighbour list: the cell is too large to compute with" && evaluate(wide, cu).energy == 0, "a cell 1e80 times larger must be refused, one 1e30 times larger is a gas of atoms");
 
     // a volume that gives no cell: the product with the number of atoms overflows, or next to nothing is left
     int volumes = 0;
@@ -784,7 +796,7 @@ static void nonfinite_elastic(const ZhouEAM& cu) {
         for (auto what : kWrongKinds) {
             const GoesWrong bad(cu, n, what);
             const auto E = elastic_tensor(h, bad);
-            CHECK(bad.calls > n && !E.finite && !E.mechanically_stable && std::isnan(E.C[1][1]), "elastic constants from a model that goes wrong (kind %d) after %ld evaluations: stable %d, C11 %g, C22 %g",
+            CHECK(bad.calls > n && !E.finite && !E.mechanically_stable && !std::isfinite(E.C[1][1]), "elastic constants from a model that goes wrong (kind %d) after %ld evaluations: stable %d, C11 %g, C22 %g",
                   int(what), n, int(E.mechanically_stable), E.C[0][0], E.C[1][1]);
         }
     // A stress that is not finite under one shear only leaves five good eigenvalues, the lowest of them among these.
@@ -832,11 +844,25 @@ static void nonfinite_thermal(const ZhouEAM& cu, const Structure& s) {
         for (auto what : kWrongKinds) {
             const GoesWrong bad(cu, n, what);
             const auto C = thermal_check(s, bad, 600, 20);
-            const long last = n + (n == 1 && what == GoesWrong::VirialNaN ? 2 : 1);
+            const long last = n + (n == 1 && only_virial(what) ? 2 : 1);
             CHECK(bad.calls == last && !C.finite && !C.retained && std::isfinite(C.rms_disp) == (n == 40) && std::isnan(C.dE_quench_per_atom) && std::isnan(C.max_site_shift),
                   "an energy model that goes wrong (kind %d) after %ld evaluations: retained %d, rms %g, dE %g, shift %g (%ld evaluations)",
                   int(what), n, int(C.retained), C.rms_disp, C.dE_quench_per_atom, C.max_site_shift, bad.calls);
         }
+    // One wrong evaluation is enough, whichever it is, and right numbers afterwards do not mend the run. An infinite
+    // virial is the hard case: the barostat clamps it to a finite step, and the first half of the run is not averaged.
+    MDOptions once; once.T = 600; once.steps = 20;
+    const Structure cell = s.supercell(2, 2, 2);
+    int noticed = 0, tried = 0;
+    for (auto what : kWrongKinds)
+        for (long n = 1; n <= 21; ++n) {   // the first evaluation is that of the state before the first step
+            if (n == 1 && only_virial(what)) continue;   // its virial is not used
+            const GoesWrong bad(cu, n - 1, what, n);
+            const auto M = run_md(cell, bad, once);
+            ++tried;
+            noticed += !M.finite && std::isnan(M.mean_T) && std::isnan(M.mean_P_GPa) && std::isnan(M.mean_epot_per_atom) && std::isnan(M.rms_disp);
+        }
+    CHECK(tried == 9 * 21 - 3 && noticed == tried && run_md(cell, cu, once).finite, "%d of %d runs with one wrong evaluation are not finite", noticed, tried);
     // Without a barostat nothing but the mean pressure needs the virial. The run is not finite all the same, and says so
     // by giving no average at all. Its control run, with the same start and seed, has all four.
     MDOptions mo; mo.T = 600; mo.steps = 20; mo.barostat = false;
@@ -844,7 +870,7 @@ static void nonfinite_thermal(const ZhouEAM& cu, const Structure& s) {
     const GoesWrong no_virial(cu, 0, GoesWrong::VirialNaN);
     const auto part = run_md(s.supercell(2, 2, 2), no_virial, mo);
     CHECK(whole.finite && whole.mean_T > 100 && whole.mean_T < 2000 && std::isfinite(whole.mean_P_GPa) && whole.mean_epot_per_atom < -3 && whole.rms_disp > 0.01, "the control run: %.0f K, %.3f eV/atom", whole.mean_T, whole.mean_epot_per_atom);
-    CHECK(no_virial.calls == 21 && !part.finite && std::isnan(part.mean_T) && std::isnan(part.mean_P_GPa) && std::isnan(part.mean_epot_per_atom) && std::isnan(part.rms_disp),
+    CHECK(no_virial.calls == 2 && !part.finite && std::isnan(part.mean_T) && std::isnan(part.mean_P_GPa) && std::isnan(part.mean_epot_per_atom) && std::isnan(part.rms_disp),
           "a run without a virial or a barostat: %g K, %g GPa, %g eV/atom, %g A", part.mean_T, part.mean_P_GPa, part.mean_epot_per_atom, part.rms_disp);
     // only the energy of the start is wrong: every later number is good, but there is nothing to compare them with
     for (double e0 : {-inf, inf, nan}) {
@@ -865,19 +891,40 @@ static void nonfinite_phonons(const ZhouEAM& cu, const Structure& s) {
     const auto fine = phonon_check(fc, po.imag_tol_THz);
     CHECK(fine.finite && fine.assessed && fine.stable && fine.max_THz > 5 && fine.max_THz < 10 && phonon_status(fine) == "dynamically stable",
           "the control phonon check of fcc Cu: %s, max %.2f THz", phonon_status(fine).c_str(), fine.max_THz);
-    for (long n : {0L, 23L})   // every evaluation, and the last of 24 only
-        for (auto what : {GoesWrong::ForceNaN, GoesWrong::AllForcesNaN, GoesWrong::ForceInf}) {
+    const auto no_result = [](const PhononCheck& P) {
+        return !P.finite && !P.stable && !P.assessed && P.n_imag == 0 && std::isnan(P.min_THz) && std::isnan(P.max_THz) && std::isnan(P.gamma_acoustic_THz) && std::isnan(P.asr_violation) &&
+               phonon_status(P) == "not assessed (the forces gave frequencies that are not finite)";
+    };
+    for (long n : {0L, 1L, 23L})   // the first evaluation, the second and the last of 24
+        for (auto what : kWrongKinds) {
+            if (only_virial(what)) continue;   // phonons need no virial
             const GoesWrong bad(cu, n, what);
-            const auto P = phonon_check(force_constants(s, bad, po), po.imag_tol_THz);
-            CHECK(bad.calls == 24 && !P.finite && !P.stable && !P.assessed && P.n_imag == 0 && std::isnan(P.min_THz) && std::isnan(P.max_THz) && std::isnan(P.gamma_acoustic_THz) &&
-                  std::isnan(P.asr_violation) && phonon_status(P) == "not assessed (the forces gave frequencies that are not finite)",
-                  "phonons with forces that are not finite (kind %d, after %ld evaluations): stable %d, assessed %d, min %g, max %g: %s", int(what), n, int(P.stable), int(P.assessed), P.min_THz, P.max_THz, phonon_status(P).c_str());
+            const auto F = force_constants(s, bad, po);
+            const auto P = phonon_check(F, po.imag_tol_THz);
+            bool nan_phi = true;
+            for (double x : F.phi) nan_phi = nan_phi && std::isnan(x);
+            CHECK(bad.calls == n + 1 && P.evaluations == n + 1 && !F.finite && nan_phi && no_result(P), "phonons from a model that goes wrong (kind %d) after %ld evaluations: stable %d, assessed %d, min %g, max %g after %ld evaluations: %s",
+                  int(what), n, int(P.stable), int(P.assessed), P.min_THz, P.max_THz, bad.calls, phonon_status(P).c_str());
         }
+    // an infinite mass gives every mode the frequency 0, which is not below any tolerance
+    for (double mass : {inf, -inf, nan, 0.0, -63.5}) {
+        const Altered heavy(cu, [](const Structure&, EvalResult&) {}, 0, &mass);
+        const auto P = phonon_check(s, heavy, po);
+        CHECK(no_result(P) && P.evaluations == 0, "phonons with a mass of %g: stable %d, min %g, max %g after %ld evaluations", mass, int(P.stable), P.min_THz, P.max_THz, P.evaluations);
+    }
+    // The solver compares sums of squares. Where these overflow it must go on, and not take the diagonal for the result.
+    for (double k : {1.0, 1e150, 1e154, 1e200}) {
+        const auto ev = detail::sym_eig({1 * k, 2 * k, 2 * k, 1 * k}, 2);
+        CHECK(std::abs(ev[0] / k + 1) < 1e-12 && std::abs(ev[1] / k - 3) < 1e-12, "the eigenvalues of [[1, 2], [2, 1]] times %g come out as %g and %g", k, ev[0], ev[1]);
+    }
     // no frequency is below a tolerance of NaN or infinity, so every structure would pass
     for (double tol : {nan, inf, -inf}) CHECK(thrown_by([&] { (void)phonon_check(fc, tol); }) == "phonon_check: imag_tol_THz must be finite", "a tolerance of %g THz must be refused", tol);
     Structure bad = s;
     bad.cell(1, 1) = nan;
-    CHECK(starts_with(thrown_by([&] { (void)force_constants(bad, cu); }), "force_constants: the cell is not finite"), "force constants of a cell with a NaN must be refused");
+    Structure vast = s;
+    vast.deform(Mat3::diag(1e80, 1e80, 1e80));
+    CHECK(starts_with(thrown_by([&] { (void)force_constants(bad, cu); }), "force_constants: the cell is not finite") && starts_with(thrown_by([&] { (void)force_constants(vast, cu); }), "force_constants: the cell is not finite"),
+          "force constants of a cell with a NaN, or 1e80 times too large, must be refused");
     // a cutoff that asks for more cells than an int can count gets the largest supercell that is allowed
     const Altered wide(cu, [](const Structure&, EvalResult&) {}, 1e300);
     PhononOptions few;
@@ -901,6 +948,25 @@ static void nonfinite_hull_and_verdict() {
         same += ok;
     }
     CHECK(same == 500, "the hull is the same five points in %d of 500 orders of the input", same);
+
+    // The same for the lists that are sorted: the candidates that `search` prints, and the eigenvalues.
+    std::vector<Candidate> list(40);
+    for (int k = 0; k < 40; ++k) { list[std::size_t(k)].x = 0.25 * (k % 4); list[std::size_t(k)].ef = k % 5 == 0 ? nan : k % 7 == 0 ? inf : -0.01 * (k * 7 % 40); }
+    int sorted = 0;
+    for (int k = 0; k < 500; ++k) {
+        std::shuffle(list.begin(), list.end(), rng);
+        std::sort(list.begin(), list.end(), listed_before);
+        bool ok = true;
+        for (std::size_t i = 1; i < list.size(); ++i) {
+            const Candidate& a = list[i - 1]; const Candidate& b = list[i];
+            ok = ok && a.x <= b.x && (a.x < b.x || !std::isfinite(b.ef) || (std::isfinite(a.ef) && a.ef <= b.ef));
+        }
+        sorted += ok;
+    }
+    CHECK(sorted == 500, "candidates without a finite energy come last at their composition in %d of 500 orders of the input", sorted);
+    std::vector<double> numbers = {3, 1, nan, 2, nan, -inf, 0, inf};
+    std::sort(numbers.begin(), numbers.end(), less_nan_last);
+    CHECK(numbers[0] == -inf && numbers[1] == 0 && numbers[4] == 3 && numbers[5] == inf && std::isnan(numbers[6]) && std::isnan(numbers[7]), "numbers sorted with NaN last: %g %g ... %g %g", numbers[0], numbers[1], numbers[6], numbers[7]);
 
     // With finite numbers the verdict is what it was: the first check that fails, in this order, or else (META)STABLE.
     Candidate c;
@@ -936,6 +1002,46 @@ static void nonfinite_hull_and_verdict() {
     int no_energy = 0;
     for (double bad : {nan, inf, -inf}) no_energy += verdict(bad, 0, true, true, true, true, 0) == "NOT ASSESSED (the formation energy is not finite)" && verdict(-0.1, bad, true, true, true, true, 0) == "NOT ASSESSED (the formation energy is not finite)";
     CHECK(no_energy == 3, "%d of 3 kinds of formation energy that is not finite give no verdict", no_energy);
+}
+
+// The Monte Carlo annealing. An energy that is not finite used to end it without a word: NaN or minus infinity for the
+// start, or minus infinity for one trial, refuses every later step, and the occupancy it stopped at was the result.
+static void nonfinite_annealing(const ZhouEAM& cuau) {
+    const double inf = std::numeric_limits<double>::infinity(), nan = std::numeric_limits<double>::quiet_NaN();
+    const auto start = [] { Structure t = detail::mc_supercell("fcc", 0); detail::scale_to_volume(t, 13.2); return t; };
+    // energy per atom, by the model as it should be, of what the annealing returns with the model `pot`
+    const auto anneal = [&](const Potential& pot, int sweeps) {
+        std::mt19937 rng(11);
+        const Structure t = mc_ordering(start(), pot, 0, 1, 0.25, sweeps, rng);
+        return relax(t, cuau).energy / double(t.size());
+    };
+    const int sweeps = 8;
+    const double random = anneal(cuau, 0), ordered = anneal(cuau, sweeps);
+    CHECK(ordered < random - 0.010, "the control annealing of Cu3Au: %.4f eV/atom from a random %.4f", ordered, random);
+    // the relaxation of the volume comes first, so count from its last evaluation
+    long relaxing = 0;
+    const Altered counted(cuau, [&](const Structure&, EvalResult&) { ++relaxing; });
+    { std::mt19937 rng(11); (void)mc_ordering(start(), counted, 0, 1, 0.25, 0, rng); }
+    const std::pair<double, long> wrong[] = {{nan, 0}, {-inf, 0}, {-inf, 1}};   // the energy, and which trial has it (0: the start)
+    for (const auto& w : wrong) {
+        long calls = 0;
+        const Altered bad(cuau, [&](const Structure&, EvalResult& r) { if (++calls == relaxing + w.second) r.energy = w.first; });
+        const double got = anneal(bad, sweeps);
+        CHECK(calls == relaxing + sweeps * 48 && got < random - 0.010, "an energy of %g for %s: %.4f eV/atom, where a random occupancy has %.4f and the control %.4f", w.first, w.second ? "the first trial" : "the start", got, random, ordered);
+    }
+    // a relaxation of the volume without a result: the annealing keeps the volume it was given
+    for (int kind = 0; kind < 2; ++kind) {
+        long calls = 0;
+        const Altered bad(cuau, [&](const Structure&, EvalResult& r) {
+            if (++calls > 2) return;
+            if (kind == 0) r.energy = nan;
+            else { r.forces[0].y += 1e200; r.forces[1].y -= 1e200; }
+        });
+        std::mt19937 rng(11);
+        const Structure t = mc_ordering(start(), bad, 0, 1, 0.25, sweeps, rng);
+        CHECK(t.finite() && std::abs(t.volume() / double(t.size()) - 13.2) < 1e-9 && relax(t, cuau).energy / double(t.size()) < random - 0.010, "a volume relaxation without a result (%s): %.6f A^3/atom",
+              kind ? "forces of 1e200 eV/A" : "NaN energy", t.volume() / double(t.size()));
+    }
 }
 
 // The whole search, and what its report says.
@@ -997,6 +1103,15 @@ static void nonfinite_search() {
     const Candidate& ss = S.candidates.back();
     CHECK(S.candidates.size() == R.candidates.size() + 1 && ss.source == "solid-solution" && ss.label == "SS-fcc (avg of 2) CuAu" && ss.relaxed.size() == 48 && ss.x == 0.5 &&
           std::isnan(ss.e_per_atom) && !ss.converged && !ss.screened, "a solid solution without a finite energy: '%s' (%s), x = %g, E = %g", ss.label.c_str(), ss.source.c_str(), ss.x, ss.e_per_atom);
+    // one of the seeds is enough: the mean has no energy then, and nothing that has none is converged
+    std::vector<int> first;
+    const Altered one_seed(cuau, [&](const Structure& t, EvalResult& r) {
+        if (t.size() != 48) return;
+        if (first.empty()) first = t.species;
+        if (t.species == first) r.energy = nan;
+    });
+    const Candidate mean = binary_search("Cu", "Au", one_seed, o).candidates.back();
+    CHECK(mean.source == "solid-solution" && std::isnan(mean.e_per_atom) && !mean.converged && !mean.screened, "the mean of two seeds, one without an energy: E = %g, converged %d", mean.e_per_atom, int(mean.converged));
     o.ss_seeds = 0;
     CHECK(binary_search("Cu", "Au", cuau, o).candidates.size() == R.candidates.size(), "no seed, no solid solution");
     o.ss_parents.clear();
@@ -1008,6 +1123,10 @@ static void nonfinite_search() {
     CHECK(thrown_by([&] { (void)binary_search("Cu", "Au", no_fcc_cu, o); }) == "binary_search: the energy of A1 (fcc) Cu is not finite, so the reference of Cu is not known" &&
           thrown_by([&] { (void)binary_search("Cu", "Au", no_au, o); }) == "binary_search: the energy of A1 (fcc) Au is not finite, so the reference of Au is not known",
           "a search with an incomplete reference must stop: %s", thrown_by([&] { (void)binary_search("Cu", "Au", no_fcc_cu, o); }).c_str());
+    long asked = 0;
+    const Altered counted(cuau, [&asked](const Structure&, EvalResult&) { ++asked; });
+    o.phonons = true; o.phonon_opt.imag_tol_THz = nan;
+    CHECK(thrown_by([&] { (void)binary_search("Cu", "Au", counted, o); }) == "binary_search: phonon_opt.imag_tol_THz must be finite" && asked == 0, "a tolerance of NaN must be refused before the search, not after %ld evaluations", asked);
     fs::remove_all(dir);
 }
 
@@ -1023,6 +1142,8 @@ static void test_nonfinite() {
     nonfinite_thermal(cu, s);
     nonfinite_phonons(cu, s);
     nonfinite_hull_and_verdict();
+    ZhouEAM cuau({"Cu", "Au"});
+    nonfinite_annealing(cuau);
     nonfinite_search();
 }
 

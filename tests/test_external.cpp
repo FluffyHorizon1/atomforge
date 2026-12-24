@@ -415,6 +415,16 @@ static void test_external_json() {
     try { J = json::parse(text.str()); } catch (const ExternalPotentialError& e) { valid = false; std::printf("  %s\n", e.what()); }
     CHECK(valid && J.get("potential") && J.get("potential")->str == want, "report.json with that worker's name is not valid JSON, or the name changed:\n%s", text.str().c_str());
 
+    // The worker gives argon's mass. A mass from the options replaces it, and has to be finite and > 0 as well.
+    CHECK(named.mass(0) == 39.948, "the worker's mass was read as %g", named.mass(0));
+    int no_mass = 0;
+    for (double m : {HUGE_VAL, -HUGE_VAL, std::nan(""), 0.0, -39.948}) {
+        ExternalOptions x = o; x.log_path = log_path("mass"); x.masses = {m};
+        const ExternalPotential p(R"(sh -c 'read hello; printf "{\042protocol\042:1,\042masses\042:[39.948]}\n"; read rest')", {"Ar"}, x);
+        try { (void)p.mass(0); } catch (const ExternalPotentialError& e) { no_mass += std::string(e.what()).find("no mass for species 0") != std::string::npos; }
+    }
+    CHECK(no_mass == 5, "%d of 5 masses that are negative, zero or not finite are refused", no_mass);
+
     // The worker's error text reaches the exception with its characters, and a worker-side error leaves the worker in use.
     bool threw = false; std::string msg;
     try { evaluate(fcc_rattled(8), named); } catch (const ExternalPotentialError& e) { threw = true; msg = e.what(); }

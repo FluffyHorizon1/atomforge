@@ -98,6 +98,7 @@ struct NeighborList {
         // the actual spread of the fractional coordinates. For positions inside one cell (spread < 1) floor(rl / w + spread)
         // <= ceil(rl / w), so the range, the pairs found, and their order are identical to before.
         const Mat3 inv_t = transpose(inverse(s.cell));
+        if (!(w.x > 0) || !(w.y > 0) || !(w.z > 0)) throw std::runtime_error("neighbour list: the cell is too large to compute with");   // a face area overflows
         double fmin[3] = {0, 0, 0}, fmax[3] = {0, 0, 0};
         for (std::size_t i = 0; i < s.size(); ++i) {
             const Vec3 f = inv_t * s.pos[i];

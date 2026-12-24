@@ -288,7 +288,7 @@ public:
     double cutoff() const override { return cutoff_; }
     const std::vector<std::string>& elements() const override { return names_; }
     double mass(int s) const override {
-        if (s < 0 || std::size_t(s) >= masses_.size() || !(masses_[s] > 0))
+        if (s < 0 || std::size_t(s) >= masses_.size() || !(masses_[s] > 0) || !std::isfinite(masses_[s]))
             throw ExternalPotentialError("ExternalPotential: no mass for species " + std::to_string(s) + " (pass ExternalOptions::masses)");
         return masses_[s];
     }
