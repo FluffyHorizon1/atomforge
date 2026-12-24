@@ -340,7 +340,7 @@ jobs:
           # a skipped test would mean the backend was not exercised
           if grep -q -i "skipped" ctest.log; then echo "a test labelled pyscf was skipped, see the ctest output above" >&2; exit 1; fi
 
-      # #51. This job's ctest -L pyscf does not run the unlabelled provenance check.
+      # #51. This job's ctest -L pyscf does not select the provenance check, whose labels are unit and qa.
       - name: Provenance headers
         working-directory: build
         run: ctest -R '^results_provenance$' --output-on-failure
@@ -400,7 +400,7 @@ jobs:
           if grep -Eq '[*]{3}Skipped|was skipped' ctest.log; then echo "external_mace was skipped" >&2; exit 1; fi
           grep "formation energy" ctest.log | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # #51. This job's ctest -L mace does not run the unlabelled provenance check.
+      # #51. This job's ctest -L mace does not select the provenance check, whose labels are unit and qa.
       - name: Provenance headers
         working-directory: build
         run: ctest -R '^results_provenance$' --output-on-failure

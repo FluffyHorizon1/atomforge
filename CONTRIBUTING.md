@@ -25,8 +25,11 @@ By contributing, you confirm that you have the right to submit the change and th
 cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 ./build/atomforge validate          # 17 elements vs experiment
 ./build/atomforge relax L1_2 Cu Au  # one structure + elastic constants
-./build/atomforge search Cu Au      # full binary search -> results/CuAu/
+./build/atomforge search Cu Au --out out/CuAu   # full binary search -> out/CuAu/
 ```
+
+`--out` keeps the search out of `results/` (`out/` is in `.gitignore`): without it, `search Cu Au` run from the
+repository root overwrites `results/CuAu/`, a committed record.
 
 Please run `./build/atomforge validate` and the test suite before opening a pull request:
 
