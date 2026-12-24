@@ -21,8 +21,8 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 
 Options: `-DATOMFORGE_NATIVE=ON` adds `-march=native` (off by default, so binaries are portable);
 `-DATOMFORGE_BUILD_TESTS=OFF` skips the `tests/` suite (the CLI `validate` CTest entry is always registered). Tests run with `ctest --test-dir build --output-on-failure`
-(76 s for all 44 entries run one at a time on a 4-core cloud machine whose `python3` has neither PySCF nor MACE, so that
-`external_pyscf`, `external_mace`, `nial_results_table` and `nial_results_scf` are skipped; 33 s for the 37 entries left
+(100 s for all 46 entries run one at a time on a 4-core cloud machine whose `python3` has neither PySCF nor MACE, so that
+`external_pyscf`, `external_mace`, `nial_results_table` and `nial_results_scf` are skipped; 41 s for the 39 entries left
 by `ctest -LE slow`, the last two of those four still skipped; see [Testing](#testing)).
 
 Every candidate is written as **POSCAR** (VASP / Quantum ESPRESSO via ASE) and **extended XYZ** (OVITO, ASE).
@@ -137,6 +137,7 @@ Labels are shown in brackets:
 | `phonons_search` [physics, phonons, slow] | every screen verdict with phonons on synthetic candidates; a reduced Cu–Au search reaches `STABLE (... + dynamically stable)` |
 | `phonons_lj` [unit, phonons] | Lennard-Jones fcc phonons vs the analytic dispersion (commensurate and interpolated q); force constants through the bridge equal the native ones |
 | `md_invariance` [physics, symmetry] | `run_md` averages and final positions unchanged when the start structure's atoms are shifted by lattice vectors (including shifts that make `run_md` wrap) |
+| `nonfinite` [physics] | no part of the stability screen gives a result on numbers that are not finite. With an energy model that returns NaN or infinity from some evaluation on, a relaxation is not converged and has no energy, the elastic constants and the phonons are not assessed, and the heat-and-quench check does not retain the structure; the same holds at a temperature no run survives (`inf`, NaN, 1e300, −5). The neighbour list refuses a cell, a position or a cutoff that is not finite. The hull leaves such a point out, whatever the order of the input. A search at 1e300 K gives both L1₂ phases the verdict `NOT ASSESSED` and writes `null`, a candidate without a finite energy is not screened, and an element that has a structure without one stops the search. Controls: fcc Cu is retained at 600 K and not at 1e5 K, and the 128 combinations of finite inputs give the verdicts they gave before |
 | `eam_nial` [physics, eam] | the Ni–Al known failure, pinned: B2 NiAl Ef = +0.0676 eV/atom (calorimetry −0.685), B2 above L1₁/L1₀, no prototype bound by more than 50 meV, and the ten ordered prototypes of `results/NiAl/report.json` equal to a fresh computation. The record's solid-solution and Monte Carlo entries are not compared: the test does not compute them, and the Monte Carlo ones depend on the build (the record is from a `-march=native` build; without that flag MC-bcc NiAl₃ comes out at −11.2 instead of −10.4 meV/atom, see `results/PROVENANCE.md`). Fails, saying what to update, if the failure changes in either direction |
 | `eam_warn` [physics, eam, cli] | Ni–Al on the Zhou04 EAM warns (`docs/EAM_LIMITATIONS.md`), sets `eam_known_failure` in `report.json`, and suffixes screen verdicts. `search Ni Al --quick` is the CLI check. Cu–Au and elemental Ni do not warn |
 | `cli_deadline` [unit, cli] | the helper that runs the CLI for `eam_warn` kills a hung child at its deadline. A child that ignores SIGTERM and has a grandchild is SIGKILLed with its whole process group at a 1 s deadline and reaped, also when it closed stdout first; a normal exit keeps its status and output; a grandchild left behind by a child that exits is killed too; a child that is stopped early on a marker and ignores SIGTERM is SIGKILLed after the grace period. The test re-executes itself as the child, so it needs neither a shell nor the CLI |
@@ -528,7 +529,14 @@ There is no magnetism and no charge transfer (EAM). Alloy energies are qualitati
 The neighbour list accepts atoms anywhere in space: the periodic-image range grows with how far atoms lie outside the home
 cell (earlier versions silently dropped pairs for atoms two or more cells away, or one cell away in a small triclinic cell).
 The cost of building the list grows with that distance, so long simulations should keep positions wrapped; `run_md` wraps atoms
-that drift more than one cell outside the home cell.
+that drift more than one cell outside the home cell. The list refuses a cell, a position or a cutoff that is not finite.
+
+A number that is not finite is no evidence for or against a structure. A relaxation, the elastic constants, the
+heat-and-quench run and the phonon check stop at one (an energy model that returns NaN, a temperature no run survives)
+and then have no result. (Through the bridge a worker's NaN raises an error instead, which ends the run.) In a search, a candidate without a finite energy is neither a point of the hull nor screened. A
+screened candidate with such a check gets the verdict `NOT ASSESSED (...)`, with the reason, unless another check failed,
+and `report.json` has `null` for the missing numbers. Phonons that are not finite count as `phonons not assessed`. An
+element with a structure that has no finite energy stops the search, because its reference is then not known.
 
 ## Licence
 

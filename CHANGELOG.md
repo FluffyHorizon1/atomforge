@@ -37,6 +37,24 @@
   superseded runs except on `main` (#62).
 
 ### Fixed
+- Stability screen: no check gives a result on numbers that are not finite any more. `search Cu Au --prototypes L1_2` at
+  `--T 1e300` or `--T inf` reported both phases as `STABLE`: the molecular dynamics gave NaN positions, the neighbour
+  list found no pairs, the quench took the energy 0 of no pairs as converged, and the comparison with the start skipped
+  every NaN. An energy model that returns NaN or infinity from some evaluation on had the same effect. It also gave a
+  relaxation that was `converged`, elastic constants of atoms that had not relaxed (`Born-stable`), and phonons that were
+  `dynamically stable`. Now `relax`, `run_md`, `elastic_tensor`, `thermal_check` and `phonon_check` say so in a new member, `finite`,
+  and what they could not compute is NaN (`null` in `report.json`). The verdict of such a candidate is `NOT ASSESSED
+  (...)`, with the reason, unless another check failed. Runs with finite numbers are unchanged byte for byte. New CTest
+  group `nonfinite`.
+- Search: a candidate without a finite energy is no point of the hull and is not screened; `lower_hull`, whose result
+  depended on the order of the input then, leaves such points out. An element with a structure that has no finite energy
+  stops the search, because its reference is not known: if the missing one is the ground state, every compound looks more
+  stable than it is. A solid solution of which no seed had a finite energy was listed as a copy of the first candidate (the
+  first element in fcc), with that element's structure. The progress line prints the temperature with six
+  significant digits; it was converted to `int`, which is undefined beyond the range of `int` (`--T 3e9`).
+- Neighbour list: `NeighborList::build` refuses a cell, a position or a cutoff that is not finite; they gave the energy
+  0 of no pairs. It also refuses a cutoff that reaches 1e9 images of the cell or more along a lattice vector: a number
+  that does not fit an `int` was converted to one, which has no defined result.
 - Lennard-Jones: `LennardJones` refuses a well depth, σ, cutoff or mass that is negative, zero or not finite, each on its
   own. Two negative well depths have a positive mixed one, so `lj:-1,3.4,8.5` ran as a well 1 eV deep and was recorded as
   `eps=-1.000000`.

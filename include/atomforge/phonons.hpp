@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -60,8 +61,10 @@ inline ForceConstants force_constants(const Structure& cell, const Potential& po
     const Vec3 w = face_widths(cell.cell);
     const double minw = opt.min_width > 0 ? opt.min_width : (pot.cutoff() > 0 ? 2 * pot.cutoff() : 10.0);
     for (int k = 0; k < 3; ++k) {
-        FC.n[k] = opt.n[k] > 0 ? opt.n[k] : std::max(1, int(std::ceil(minw / w[k] - 1e-9)));
-        FC.n[k] = std::min(FC.n[k], std::max(opt.max_repeat, opt.n[k]));
+        if (!(w[k] > 0) || !std::isfinite(w[k])) throw std::runtime_error("force_constants: the cell is not finite, or has no volume");
+        // The automatic count is bounded before it becomes an int: a cutoff of 1e300 A asks for more than an int can hold.
+        const double want = std::min(std::ceil(minw / w[k] - 1e-9), double(opt.max_repeat));
+        FC.n[k] = opt.n[k] > 0 ? opt.n[k] : std::max(1, int(want));
     }
     FC.super = cell.supercell(FC.n[0], FC.n[1], FC.n[2]);   // atoms 0..Np-1 are the original cell's, at the same positions
     const std::size_t Np = cell.size(), Ns = FC.super.size();
@@ -198,14 +201,16 @@ struct PhononCheck {
     double min_width = 0;            // smallest face width of the supercell, A
     int n_imag = 0;              // modes below -imag_tol over all sampled q
     double imag_tol_THz = 0;
-    bool assessed = false;       // >= 2 cells along every lattice vector and faces >= one cutoff apart
+    bool assessed = false;       // >= 2 cells along every lattice vector, faces >= one cutoff apart, every frequency finite
     bool stable = false;         // assessed and no imaginary mode
     long evaluations = 0;
+    bool finite = true;          // false: a frequency is not finite; the frequencies and the sum-rule violation above are NaN then
 };
 
 // "dynamically stable", "dynamically UNSTABLE" (imaginary modes found, whatever the grid), or "not assessed (...)".
 inline std::string phonon_status(const PhononCheck& P) {
     if (!P.computed) return "not computed";
+    if (!P.finite) return "not assessed (the forces gave frequencies that are not finite)";
     if (P.n_imag > 0) return "dynamically UNSTABLE";
     if (!P.assessed) return "not assessed (" + std::to_string(P.n[0]) + "x" + std::to_string(P.n[1]) + "x" + std::to_string(P.n[2]) +
                             " supercell too small; use >= 2 per direction and faces >= one cutoff apart)";
@@ -217,18 +222,25 @@ inline PhononCheck phonon_check(const ForceConstants& FC, double imag_tol_THz = 
     P.computed = true;
     for (int k = 0; k < 3; ++k) P.n[k] = FC.n[k];
     P.evaluations = FC.evaluations;
+    if (!std::isfinite(imag_tol_THz)) throw std::runtime_error("phonon_check: imag_tol_THz must be finite");   // no mode is below -NaN
     P.imag_tol_THz = imag_tol_THz;
     P.min_THz = 1e300; P.max_THz = -1e300;
     for (const auto& q : commensurate_qpoints(FC)) {
         const auto f = frequencies_THz(FC, q);
         ++P.nq;
         if (norm(q) < 1e-12) for (int k = 0; k < 3 && k < int(f.size()); ++k) P.gamma_acoustic_THz = std::max(P.gamma_acoustic_THz, std::abs(f[k]));
-        for (double x : f) { P.min_THz = std::min(P.min_THz, x); P.max_THz = std::max(P.max_THz, x); P.n_imag += (x < -imag_tol_THz); }
+        for (double x : f) { P.finite = P.finite && std::isfinite(x); P.min_THz = std::min(P.min_THz, x); P.max_THz = std::max(P.max_THz, x); P.n_imag += (x < -imag_tol_THz); }
     }
     P.asr_violation = FC.asr_violation;
+    // std::min and std::max skip a NaN and no NaN is below the tolerance: a model with NaN forces would have no imaginary
+    // mode. Every q sums over all force constants, so one that is not finite leaves no frequency to trust.
+    if (!P.finite) {
+        P.min_THz = P.max_THz = P.gamma_acoustic_THz = P.asr_violation = std::numeric_limits<double>::quiet_NaN();
+        P.n_imag = 0;
+    }
     const Vec3 w = face_widths(FC.super.cell);
     P.min_width = std::min({w.x, w.y, w.z});
-    P.assessed = FC.n[0] >= 2 && FC.n[1] >= 2 && FC.n[2] >= 2 && (FC.cutoff <= 0 || P.min_width >= FC.cutoff);
+    P.assessed = P.finite && FC.n[0] >= 2 && FC.n[1] >= 2 && FC.n[2] >= 2 && (FC.cutoff <= 0 || P.min_width >= FC.cutoff);
     P.stable = P.assessed && P.n_imag == 0;
     return P;
 }
