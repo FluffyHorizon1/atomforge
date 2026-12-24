@@ -479,7 +479,7 @@ therefore serves the whole search, and `ExternalPotential` refuses a concurrent 
 interleaving requests. `report.json` names the backend in `"potential"` (for example `"external:lj(eps=0.0104,sigma=3.4,rc=8.5)"`).
 
 ```bash
-./build/atomforge search Ar Kr --potential external:"python3 quantum/worker.py lj" --volume 38,38 \
+./build/atomforge search Ar Kr --out out/ArKr --potential external:"python3 quantum/worker.py lj" --volume 38,38 \
     --prototypes L1_2,B2 --no-ss --no-mc --md-steps 50 --phonons --phonon-supercell 1
 ```
 
