@@ -471,6 +471,8 @@ static void test_cli_args() {
     CHECK(st == 1 && out.find("error:") != std::string::npos, "--mc-sweeps 0: status %d out='%s'", st, out.c_str());
     st = run_cli("search Cu Au --T 0", out);
     CHECK(st == 1, "--T 0 (not > 0): status %d", st);
+    const fs::path dir = fs::temp_directory_path() / ("atomforge_test_args_" + std::to_string(::getpid()));
+    fs::create_directories(dir);
     // A number that is not finite is refused where it has no meaning. 1e999 is one too: it does not fit a double. A list
     // of numbers has exactly as many as it asks for, each of them a whole number text: "1e" is not 1.
     for (const char* bad : {"search Cu Au --T inf", "search Cu Au --T -inf", "search Cu Au --T nan", "search Cu Au --T 1e999", "search Cu Au --T 600K", "search Cu Au --volume inf,17",
@@ -480,7 +482,8 @@ static void test_cli_args() {
                             "relax A1 Ar --volume 40 --potential lj:1e200,3.4,8.5", "relax A1 Ar --volume 40 --potential lj:-1,3.4,8.5", "relax A1 Ar --volume 40 --potential lj:1e,3.4,8.5",
                             "relax A1 Ar --volume 40 --potential lj:0.0104,3.4", "relax A1 Ar --volume 40 --potential lj:0.0104,,8.5", "relax A1 Ar --volume 40 --potential lj:0.0104,3.4,8.5,1",
                             "relax A1 Ar --volume 40 --potential lj:0.0104,3.4,3", "search Ar Kr --volume 38,38 --potential lj:0.0104,3.4,inf"}) {
-        st = run_cli(bad, out);
+        // a program that takes the argument writes its results into `dir`, and not over those of the current directory
+        st = run_cli(std::string(bad) + (bad[0] == 's' ? " --out '" + dir.string() + "'" : ""), out);
         CHECK(st == 1 && out.find("error:") != std::string::npos && out.find("finite") != std::string::npos && out.find("[1/") == std::string::npos && out.find("E = ") == std::string::npos,
               "%s: status %d out='%s'", bad, st, out.c_str());
     }
@@ -505,11 +508,17 @@ static void test_cli_args() {
     // a relaxation that is finite and only not converged is printed as such, and elastic constants without a result too
     st = run_cli("relax A1 Cu --no-elastic --fmax 1e-15", out);
     CHECK(st == 0 && out.find("Cu: E = -3.5") != std::string::npos && out.find("(NOT converged)") != std::string::npos, "relax --fmax 1e-15: status %d out='%s'", st, out.c_str());
-    st = run_cli("relax L1_1 Ar Kr --volume 3 --cell fixed --potential lj:1e152,3.4,3.6", out);
-    CHECK(st == 0 && out.find("-> not assessed (not finite)") != std::string::npos && out.find("Born-") == std::string::npos, "relax with elastic constants that overflow: status %d out='%s'", st, out.c_str());
+    // This worker gives no forces, and a virial of 1e307 eV or minus that, the other sign for every second pair of requests:
+    // elastic_tensor makes two for each strained cell, and the difference of two such stresses overflows.
+    std::ofstream(dir / "worker.sh") << "read hello; echo '{\"protocol\":1}'; n=0; f='[0,0,0]'\n"
+                                        "while read request; do\n"
+                                        "  n=$((n+1)); case $((n/2%2)) in 0) v=1e307;; *) v=-1e307;; esac\n"
+                                        "  echo \"{\\\"id\\\":$n,\\\"energy\\\":-1,\\\"forces\\\":[$f,$f,$f,$f],\\\"virial\\\":[[$v,0,0],[0,$v,0],[0,0,$v]]}\"\n"
+                                        "done\n";
+    st = run_cli("relax A1 Ar --volume 40 --cell fixed --elastic --worker-log '" + (dir / "worker.log").string() + "' --potential \"external:sh '" + (dir / "worker.sh").string() + "'\"", out);
+    CHECK(st == 0 && out.find("C11=-inf") != std::string::npos && out.find("-> not assessed (not finite)") != std::string::npos && out.find("Born-") == std::string::npos, "relax with elastic constants that overflow: status %d out='%s'", st, out.c_str());
     // The two volumes belong to A and B in this order: at 500 A^3/atom argon has no neighbours and no energy, and krypton at
     // 38 has some. The progress line says 3e+09 K, which the int it was printed as cannot hold.
-    const fs::path dir = fs::temp_directory_path() / ("atomforge_test_args_" + std::to_string(::getpid()));
     st = run_cli("search Ar Kr --potential lj --volume 500,38 --prototypes L1_2 --no-ss --no-mc --md-steps 1 --T 3e9 --out '" + dir.string() + "'", out, 30);
     fs::remove_all(dir);
     CHECK(st == 0 && out.find("refs: Ar A1 (fcc) (0.0000 eV), Kr A3 (hcp) (-0.0777 eV)") != std::string::npos && out.find("(elastic + MD at 3e+09 K)") != std::string::npos, "search --volume 500,38 --T 3e9: status %d out='%s'", st, out.c_str());
@@ -934,7 +943,7 @@ static void nonfinite_thermal(const ZhouEAM& cu, const Structure& s) {
           "a run without a virial or a barostat: %g K, %g GPa, %g eV/atom, %g A", part.mean_T, part.mean_P_GPa, part.mean_epot_per_atom, part.rms_disp);
     // An average can overflow while every number of the run is finite: through the sum of the temperatures, that of the
     // pressures, or the square of a displacement. No force acts on the atoms here.
-    const struct { const char* what; double mass, T, virial; int steps; } sums[] = {{"temperatures", 4e303, 5e307, 0, 40}, {"pressures", 63.5, 300, 1e307, 200}, {"displacements", 1e-6, 1.2e304, 0, 1000}};
+    const struct { const char* what; double mass, T, virial; int steps; } sums[] = {{"temperatures", 4e303, 5e307, 0, 200}, {"pressures", 63.5, 300, 1e307, 200}, {"displacements", 1e-6, 1.2e304, 0, 1000}};
     for (const auto& c : sums) {
         long calls = 0;
         const Altered gas(cu, [&](const Structure&, EvalResult& r) { ++calls; r.energy = 0; std::fill(r.forces.begin(), r.forces.end(), Vec3{}); r.virial = Mat3::identity() * c.virial; }, 0, &c.mass);
@@ -995,7 +1004,11 @@ static void nonfinite_phonons(const ZhouEAM& cu, const Structure& s) {
             CHECK(bad.calls == n + 1 && P.evaluations == n + 1 && !F.finite && nan_phi && std::isnan(F.asr_violation) && no_result(P), "phonons from a model that goes wrong (kind %d) after %ld evaluations: stable %d, assessed %d, min %g, max %g after %ld evaluations: %s",
                   int(what), n, int(P.stable), int(P.assessed), P.min_THz, P.max_THz, bad.calls, phonon_status(P).c_str());
         }
-    // an infinite mass gives every mode the frequency 0, which is not below any tolerance
+    // the wrong force may be on any atom of the supercell, here on the last
+    const Altered last(cu, [nan](const Structure&, EvalResult& r) { r.forces.back().z = nan; });
+    const auto L = force_constants(s, last, po);
+    CHECK(!L.finite && L.evaluations == 1, "force constants with a NaN force on the last atom: finite %d after %ld evaluations", int(L.finite), L.evaluations);
+    // an infinite mass gives the modes of its atoms the frequency 0, which is not below any tolerance
     for (double mass : {inf, -inf, nan, 0.0, -63.5}) {
         const Altered heavy(cu, [](const Structure&, EvalResult&) {}, 0, &mass);
         const auto P = phonon_check(s, heavy, po);
@@ -1006,7 +1019,7 @@ static void nonfinite_phonons(const ZhouEAM& cu, const Structure& s) {
     const Altered feather(cu, [](const Structure&, EvalResult&) {}, 0, &light);
     const auto F = force_constants(s, feather, po);
     const auto over = phonon_check(F, po.imag_tol_THz);
-    CHECK(F.finite && F.evaluations == 24 && !over.finite && !over.assessed && !over.stable && over.n_imag == 0 && std::isnan(over.min_THz), "phonons with a mass of 1e-308: finite %d, stable %d, %d imaginary, min %g", int(over.finite), int(over.stable), over.n_imag, over.min_THz);
+    CHECK(F.finite && F.evaluations == 24 && !over.finite && !over.assessed && !over.stable && over.n_imag == 0 && std::isnan(over.min_THz) && std::isfinite(F.asr_violation) && std::isnan(over.asr_violation), "phonons with a mass of 1e-308: finite %d, stable %d, %d imaginary, min %g", int(over.finite), int(over.stable), over.n_imag, over.min_THz);
     // Some frequencies can be good while others are not. Here a mode along x overflows wherever two force constants add up,
     // and one along y is imaginary at every q. A check without a result counts no imaginary mode.
     Structure one;
@@ -1024,6 +1037,8 @@ static void nonfinite_phonons(const ZhouEAM& cu, const Structure& s) {
     for (double k : {1.0, 1e150, 1e154, 1e200}) {
         const auto ev = detail::sym_eig({1 * k, 2 * k, 2 * k, 1 * k}, 2);
         CHECK(std::abs(ev[0] / k + 1) < 1e-12 && std::abs(ev[1] / k - 3) < 1e-12, "the eigenvalues of [[1, 2], [2, 1]] times %g come out as %g and %g", k, ev[0], ev[1]);
+        const auto un = detail::sym_eig({2 * k, 1 * k, 1 * k, -1 * k}, 2);   // times 1e154 only the squares on the diagonal overflow
+        CHECK(std::abs(un[0] / k - (1 - std::sqrt(13.0)) / 2) < 1e-12 && std::abs(un[1] / k - (1 + std::sqrt(13.0)) / 2) < 1e-12, "the eigenvalues of [[2, 1], [1, -1]] times %g come out as %g and %g", k, un[0], un[1]);
     }
     // no frequency is below a tolerance of NaN or infinity, so every structure would pass
     for (double tol : {nan, inf, -inf}) CHECK(thrown_by([&] { (void)phonon_check(fc, tol); }) == "phonon_check: imag_tol_THz must be finite", "a tolerance of %g THz must be refused", tol);
@@ -1076,6 +1091,11 @@ static void nonfinite_hull_and_verdict() {
         sorted += ok;
     }
     CHECK(sorted == 500, "candidates without a finite energy come last at their composition in %d of 500 orders of the input", sorted);
+    int reflexive = 0;   // std::sort may read out of range when an element, or an equal one, comes before itself
+    for (const Candidate& a : list) { const Candidate twin = a; reflexive += listed_before(a, a) || listed_before(a, twin); }
+    CHECK(reflexive == 0, "%d of 40 candidates are listed before themselves", reflexive);
+    const auto ev = sym_eigenvalues<4>({{{3, 0, 0, 0}, {0, nan, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 2}}});
+    CHECK(ev[0] == 1 && ev[1] == 2 && ev[2] == 3 && std::isnan(ev[3]), "the eigenvalues of diag(3, NaN, 1, 2) come out as %g %g %g %g", ev[0], ev[1], ev[2], ev[3]);
     std::vector<double> numbers = {3, 1, nan, 2, nan, -inf, 0, inf};
     std::sort(numbers.begin(), numbers.end(), less_nan_last);
     CHECK(numbers[0] == -inf && numbers[1] == 0 && numbers[4] == 3 && numbers[5] == inf && std::isnan(numbers[6]) && std::isnan(numbers[7]), "numbers sorted with NaN last: %g %g ... %g %g", numbers[0], numbers[1], numbers[6], numbers[7]);
@@ -1136,18 +1156,25 @@ static void nonfinite_annealing(const ZhouEAM& cuau) {
         detail::scale_to_volume(small, 12.0);
         const double v = mc_ordering(small, cuau, 0, 1, 0.25, 0, rng).volume() / 48;
         CHECK(v > 13.0 && v < 13.6, "the annealing of a cell that starts at 12.0 A^3/atom runs at %.3f", v);
+        // also when that relaxation is only not converged
+        long turn = 0;
+        const Altered noisy(cuau, [&turn](const Structure&, EvalResult& r) { r.forces[0].x += ++turn % 2 ? 2e-2 : -2e-2; });
+        rng.seed(11);
+        const double w = mc_ordering(small, noisy, 0, 1, 0.25, 0, rng).volume() / 48;
+        CHECK(turn > 500 && std::abs(w - v) < 0.1, "with noisy forces it runs at %.3f, after %ld evaluations", w, turn);
     }
     // the relaxation of the volume comes first, so count from its last evaluation
     long relaxing = 0;
     const Altered counted(cuau, [&](const Structure&, EvalResult&) { ++relaxing; });
     { std::mt19937 rng(11); (void)mc_ordering(start(), counted, 0, 1, 0.25, 0, rng); }
     const std::pair<double, long> wrong[] = {{nan, 0}, {-inf, 0}, {-inf, 1}};   // the energy, and which trial has it (0: the start)
-    for (const auto& w : wrong) {
-        long calls = 0;
-        const Altered bad(cuau, [&](const Structure&, EvalResult& r) { if (++calls == relaxing + w.second) r.energy = w.first; });
-        const double got = anneal(bad, sweeps);
-        CHECK(calls == relaxing + sweeps * 48 && got < random - 0.010, "an energy of %g for %s: %.4f eV/atom, where a random occupancy has %.4f and the control %.4f", w.first, w.second ? "the first trial" : "the start", got, random, ordered);
-    }
+    for (const auto& w : wrong)
+        for (double shift : {0.0, 10.0}) {   // eV/atom; with the second every energy is above 0
+            long calls = 0;
+            const Altered bad(cuau, [&](const Structure& t, EvalResult& r) { r.energy += shift * double(t.size()); if (++calls == relaxing + w.second) r.energy = w.first; });
+            const double got = anneal(bad, sweeps);
+            CHECK(calls == relaxing + sweeps * 48 && got < random - 0.010, "an energy of %g for %s, the others moved by %g eV/atom: %.4f eV/atom, where a random occupancy has %.4f and the control %.4f", w.first, w.second ? "the first trial" : "the start", shift, got, random, ordered);
+        }
     // a relaxation of the volume without a result: the annealing keeps the volume it was given
     for (int kind = 0; kind < 2; ++kind) {
         long calls = 0;
@@ -1231,6 +1258,16 @@ static void nonfinite_search() {
     });
     const Candidate mean = binary_search("Cu", "Au", one_seed, o).candidates.back();
     CHECK(mean.source == "solid-solution" && std::isnan(mean.e_per_atom) && !mean.converged && !mean.screened, "the mean of two seeds, one without an energy: E = %g, converged %d", mean.e_per_atom, int(mean.converged));
+    // Seeds whose relaxations are only not converged have a mean energy, and the mean says that they are not. (Argon and
+    // krypton with nearest neighbours only: these relaxations make all the steps they may.)
+    LJParams near; near.rc = 4.5;
+    const LennardJones arkr({"Ar", "Kr"}, near);
+    long moves = 0;
+    const Altered rough_ss(arkr, [&moves](const Structure& t, EvalResult& r) { if (t.size() == 48) r.forces[0].x += ++moves % 2 ? 3e-3 : -3e-3; });
+    SearchOptions noble = o;
+    noble.volume_per_atom = {38, 38};
+    const Candidate blurred = binary_search("Ar", "Kr", rough_ss, noble).candidates.back();
+    CHECK(blurred.source == "solid-solution" && std::isfinite(blurred.e_per_atom) && !blurred.converged, "the mean of two seeds with noisy forces: E = %g, converged %d after %ld evaluations", blurred.e_per_atom, int(blurred.converged), moves);
     o.ss_seeds = 0;
     CHECK(binary_search("Cu", "Au", cuau, o).candidates.size() == R.candidates.size(), "no seed, no solid solution");
     o.ss_parents.clear();
@@ -1263,8 +1300,11 @@ static void nonfinite_search() {
           "a search with an incomplete reference must stop: %s", thrown_by([&] { (void)binary_search("Cu", "Au", no_fcc_cu, o); }).c_str());
     long asked = 0;
     const Altered counted(cuau, [&asked](const Structure&, EvalResult&) { ++asked; });
-    o.phonons = true; o.phonon_opt.imag_tol_THz = nan;
-    CHECK(thrown_by([&] { (void)binary_search("Cu", "Au", counted, o); }) == "binary_search: phonon_opt.imag_tol_THz must be finite" && asked == 0, "a tolerance of NaN must be refused before the search, not after %ld evaluations", asked);
+    o.phonons = true;
+    for (double tol : {nan, HUGE_VAL, -HUGE_VAL}) {
+        o.phonon_opt.imag_tol_THz = tol;
+        CHECK(thrown_by([&] { (void)binary_search("Cu", "Au", counted, o); }) == "binary_search: phonon_opt.imag_tol_THz must be finite" && asked == 0, "a tolerance of %g THz must be refused before the search, not after %ld evaluations", tol, asked);
+    }
     fs::remove_all(dir);
 }
 
