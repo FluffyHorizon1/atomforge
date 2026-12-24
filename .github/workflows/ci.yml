@@ -305,7 +305,8 @@ jobs:
           if-no-files-found: error
 
   # The optional quantum backends of quantum/worker.py, end to end through ExternalPotential. The other jobs do not
-  # install the Python packages, so there these two CTest entries are reported as skipped.
+  # install the Python packages, so there four CTest entries are reported as skipped: external_pyscf, external_mace,
+  # nial_results_table and nial_results_scf.
   pyscf:
     name: pyscf backend (gcc)
     runs-on: ubuntu-24.04
@@ -337,7 +338,7 @@ jobs:
           ctest -L pyscf --output-on-failure --timeout 1500 | tee ctest.log
           grep -q "100% tests passed" ctest.log
           # a skipped test would mean the backend was not exercised
-          if grep -q -i "skipped" ctest.log; then echo "external_pyscf was skipped" >&2; exit 1; fi
+          if grep -q -i "skipped" ctest.log; then echo "a test labelled pyscf was skipped, see the ctest output above" >&2; exit 1; fi
 
       # #51. This job's ctest -L pyscf does not run the unlabelled provenance check.
       - name: Provenance headers

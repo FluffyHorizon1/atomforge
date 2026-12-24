@@ -175,7 +175,8 @@ if(ATOMFORGE_BUILD_TESTS)
   set_tests_properties(eam_scope PROPERTIES LABELS "unit eam" TIMEOUT 120)
 endif()
 
-# Headline Ni-Al numbers. nial_results_best is Python and the JSON only, so it runs in every job.
+# Headline Ni-Al numbers. nial_results_best needs only Python, so every CI job that runs ctest runs it, except the
+# mace job (`ctest -L mace`).
 # nial_results_table and nial_results_scf need PySCF and exit 77 without it (CTest skip). The existing
 # pyscf job runs `ctest -L pyscf` and fails if a labelled test is skipped, so those two run there.
 if(ATOMFORGE_BUILD_TESTS)
