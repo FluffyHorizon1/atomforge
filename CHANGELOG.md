@@ -37,35 +37,38 @@
   superseded runs except on `main` (#62).
 
 ### Fixed
-- Stability screen: no check gives a result on numbers that are not finite any more. `search Cu Au --prototypes L1_2` at
-  `--T 1e300` or `--T inf` reported both phases as `STABLE`: the molecular dynamics gave NaN positions, the neighbour
-  list found no pairs, the quench took the energy 0 of no pairs as converged, and the comparison with the start skipped
-  every NaN. An energy model that returns NaN or infinity from some evaluation on had the same effect. It also gave a
-  relaxation that was `converged`, elastic constants of atoms that had not relaxed (`Born-stable`), and phonons that were
-  `dynamically stable`. Now `relax`, `run_md`, `elastic_tensor`, `thermal_check`, `force_constants` and `phonon_check`
-  stop at the first such number and say so in a new member, `finite`; what they could not compute is NaN (`null` in
-  `report.json`). One such evaluation is enough. Without elastic constants or a heat-and-quench run the verdict is `NOT
-  ASSESSED (...)`, with the reason, unless another check failed; without phonons it says `phonons not assessed`, as for a
-  supercell that is too small. A molecular dynamics run without a step (`md_steps = 0` in the library) has no result
-  either; it was retained. Runs with finite numbers are unchanged byte for byte. New CTest group `nonfinite`.
+- Stability screen: no check gives a result on numbers that are not finite any more. `search Cu Au --prototypes L1_2
+  --no-ss --no-mc` at `--T 1e300` or `--T inf` reported both phases as `STABLE`: the molecular dynamics gave NaN
+  positions, the neighbour list found no pairs, the quench took the energy 0 of no pairs as converged, and the
+  comparison with the start skipped every NaN. An energy model of which only the forces became NaN had the same effect,
+  and so could an infinite number or a NaN in the virial, depending on where it began. A NaN energy gave `UNSTABLE
+  (transforms under MD)`, which the run had not shown either. Such a model could also give a relaxation that was
+  `converged`, elastic constants of atoms that had not relaxed (`Born-stable`), and phonons that were `dynamically
+  stable`. Now `relax`, `run_md`, `elastic_tensor`, `thermal_check`, `force_constants` and `phonon_check` have no result
+  then and say so in a new member, `finite`; the numbers they could not compute are NaN (`null` in `report.json`). One
+  such evaluation is enough. Without elastic constants or a heat-and-quench run the verdict is `NOT ASSESSED (...)`,
+  with the reason, unless another check failed; without phonons it says `phonons not assessed`, as for a supercell that
+  is too small. A molecular dynamics run without a step (`md_steps = 0` in the library) has no result either; it was
+  retained. The results of runs with finite numbers are unchanged byte for byte. New CTest group `nonfinite`.
 - Search: a candidate without a finite energy is no point of the hull and is not screened; `lower_hull`, whose result
-  depended on the order of the input then, leaves such points out. An element with a structure that has no finite
-  energy stops the search, because its reference is not known: if the missing one is the ground state, every compound
-  looks more stable than it is. A solid solution of which no seed had a finite energy was listed as a copy of the first
+  depended on the order of the input then, leaves such points out. An element with a structure that has no finite energy
+  stops the search, because its reference is not known: if the missing one is the ground state, every compound looks
+  more stable than it is. A solid solution of which no seed had a finite energy was listed as a copy of the first
   candidate (the first element in fcc), with that element's structure; without a mean energy it no longer counts as
   converged. The Monte Carlo annealing never takes an occupancy without a finite energy, and goes on from a start that
   has none. A NaN or minus infinity there refused every later step, so the random start was listed as the ordered
-  structure. The progress line prints the temperature with six significant digits; it was converted to `int`, which is
-  undefined beyond the range of `int` (`--T 3e9`).
-- Phonons: a mass that is negative, zero or not finite leaves the phonons not assessed; an infinite one gave every mode the
-  frequency 0, so every crystal was `dynamically stable`. `ExternalPotential` refuses such a mass from its options. The
-  eigenvalue solver goes on where the squares of the matrix entries overflow (above about 1e154); it took the diagonal
-  for the eigenvalues there.
-- Materials sidecar: `born_stable` is `null` for elastic constants without a result. It was `false`.
-- Neighbour list: `NeighborList::build` refuses a cell, a position or a cutoff that is not finite; they gave the energy
-  0 of no pairs. It also refuses a cell so large that the area of a face overflows, and a cutoff that reaches 1e9 images
-  of the cell or more along a lattice vector: a number that does not fit an `int` was converted to one, which has no
-  defined result.
+  structure. The progress line prints the temperature with six significant digits; it was cut to an `int`, so 300.5 K
+  was shown as 300 K, and a value beyond the range of `int` (`--T 3e9`) had no defined result.
+- Phonons: a mass that is negative, zero or not finite leaves the phonons not assessed; an infinite one gave every mode
+  the frequency 0, so every crystal was `dynamically stable`. `ExternalPotential` refuses such a mass from its options.
+  The eigenvalue solver goes on where the squares of the matrix entries overflow (above about 1e154); it took the
+  diagonal for the eigenvalues there.
+- Materials sidecar: `born_stable` is `null` for elastic constants without a result. It was always `true` or `false`.
+- Neighbour list: `NeighborList::build` refuses a cell, a position or a cutoff that is not finite. With such a cell it
+  found no pairs, and the energy was 0; with one such position it left that atom out, and the energy was that of the
+  others (−9.20 instead of −14.16 eV for four atoms of fcc Cu). It also refuses a cutoff that reaches 1e9 images of the
+  cell or more along a lattice vector, and a cell too large to compute its face widths: numbers that do not fit an `int`
+  were converted to one, which has no defined result.
 - CLI: `search --T`, `search --volume`, `relax --volume` and `relax --fmax` refuse a value that is not finite (`inf`,
   `nan`, or one that does not fit a double, such as `1e999`) with exit status 1; `inf` used to be accepted.
   `--worker-timeout` and `--worker-hello-timeout` still take `inf` as "no deadline". The numbers of `--volume VA,VB` and
@@ -74,14 +77,14 @@
   4e230 Å³/atom for an fcc cell) and a relaxation that meets a number that is not finite end with an error and exit
   status 2; `relax` printed `V = nan` and `(converged)`, with exit status 0. For elastic constants that are not finite
   it prints `not assessed (not finite)`; it was `Born-UNSTABLE`.
-- Lennard-Jones: `LennardJones` refuses a well depth, σ, cutoff or mass that is negative, zero or not finite, each on its
-  own. Two negative well depths have a positive mixed one, so `lj:-1,3.4,8.5` ran as a well 1 eV deep and was recorded as
-  `eps=-1.000000`.
+- Lennard-Jones: `LennardJones` refuses a well depth, σ, cutoff or mass that is negative, zero or not finite, each on
+  its own. Two negative well depths have a positive mixed one, so `lj:-1,3.4,8.5` ran as a well 1 eV deep and was
+  recorded as `eps=-1.000000`.
 - External protocol: a `\u` escape in a worker's reply is read as UTF-8, a surrogate pair as one character and half a
-  pair as U+FFFD. Every character outside ASCII used to be read as `?`: a Python worker named `Müller` sends
-  `M\u00fcller`, as `json.dumps` writes it, and was recorded as `external:M?ller`. An escape that is not `\u` and four
-  hex digits is now a protocol error; `\uzzzz` used to be read as a NUL byte and `\u0x41` as `A`. The text of a
-  worker's error message is read the same way.
+  pair as U+FFFD. Every such escape above U+007F used to be read as `?`: a Python worker named `Müller` sends
+  `M\u00fcller`, as `json.dumps` writes it, and was recorded as `external:M?ller`. A `\u` that is not followed by four
+  hex digits is now a protocol error; `\uzzzz` used to be read as a NUL byte and `\u0x41` as `A`. The text of a worker's
+  error message is read the same way.
 - `report.json` and the materials sidecar: a name that is not UTF-8, for example from a worker that names itself in
   Latin-1, was copied into both files byte for byte, so neither was UTF-8 and JSON parsers refused them. Each byte that
   is not part of a well-formed UTF-8 sequence is now written as `\ufffd`, the replacement character. Both writers use

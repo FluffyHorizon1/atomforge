@@ -21,8 +21,8 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 
 Options: `-DATOMFORGE_NATIVE=ON` adds `-march=native` (off by default, so binaries are portable);
 `-DATOMFORGE_BUILD_TESTS=OFF` skips the `tests/` suite (the CLI `validate` CTest entry is always registered). Tests run with `ctest --test-dir build --output-on-failure`
-(100 s for all 46 entries run one at a time on a 4-core cloud machine whose `python3` has neither PySCF nor MACE, so that
-`external_pyscf`, `external_mace`, `nial_results_table` and `nial_results_scf` are skipped; 41 s for the 39 entries left
+(93 s for all 46 entries run one at a time on a 4-core cloud machine whose `python3` has neither PySCF nor MACE, so that
+`external_pyscf`, `external_mace`, `nial_results_table` and `nial_results_scf` are skipped; 43 s for the 39 entries left
 by `ctest -LE slow`, the last two of those four still skipped; see [Testing](#testing)).
 
 Every candidate is written as **POSCAR** (VASP / Quantum ESPRESSO via ASE) and **extended XYZ** (OVITO, ASE).
@@ -532,11 +532,13 @@ The cost of building the list grows with that distance, so long simulations shou
 that drift more than one cell outside the home cell. The list refuses a cell, a position or a cutoff that is not finite.
 
 A number that is not finite is no evidence for or against a structure. A relaxation, the elastic constants, the
-heat-and-quench run and the phonon check stop at one (an energy model that returns NaN, a temperature no run survives)
-and then have no result. (Through the bridge a worker's NaN raises an error instead, which ends the run.) In a search, a candidate without a finite energy is neither a point of the hull nor screened. A
-screened candidate with such a check gets the verdict `NOT ASSESSED (...)`, with the reason, unless another check failed,
-and `report.json` has `null` for the missing numbers. Phonons that are not finite count as `phonons not assessed`. An
-element with a structure that has no finite energy stops the search, because its reference is then not known.
+heat-and-quench run and the phonon check have no result when a number they use is not finite (an energy model that returns
+NaN, a temperature no run survives). Through the bridge a worker's NaN raises an error instead, which ends the run. In a
+search, a candidate without a finite energy is neither a point of the hull nor screened. A screened candidate without
+elastic constants or a heat-and-quench run gets the verdict `NOT ASSESSED (...)`, with the reason, unless another check
+failed; without phonons the verdict says `phonons not assessed`. The missing numbers are `null` in `report.json`, and so
+is `born_stable` in the materials sidecar. An element with a structure that has no finite energy stops the search,
+because its reference is then not known.
 
 ## Licence
 

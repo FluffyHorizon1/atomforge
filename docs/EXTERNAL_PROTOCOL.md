@@ -62,8 +62,8 @@ or `ExternalOptions::masses`. A worker that cannot serve the elements replies `{
 
 `name` is recorded as `external:<name>` in `report.json` and in the materials sidecar. Send it as ASCII or UTF-8: a byte
 that is not part of a well-formed UTF-8 sequence is written to both files as U+FFFD. A `\u` escape in a reply is read
-as the character it names, a surrogate pair as one character; half a pair is read as U+FFFD. An escape that is not
-`\u` and four hex digits is a protocol error.
+as the character it names, a surrogate pair as one character; half a pair is read as U+FFFD. A `\u` that is not followed
+by four hex digits is a protocol error.
 
 ### Evaluate
 
@@ -124,7 +124,8 @@ exactly (`std::to_chars`) and reads them with `std::from_chars`, so the C locale
 | a reply that is JSON but not an object | `reply is not a JSON object` |
 | a reply with another `id` | `does not match` |
 | a missing field, the wrong number of force vectors, a non-3×3 virial | the field name and the expected shape |
-| `NaN` or `±Infinity` anywhere in energy, forces or virial | `not finite` |
+| `NaN` or `±Infinity` as the energy | `not finite` |
+| `NaN` or `±Infinity` anywhere in the forces, the virial or the stress | `non-finite entry` |
 | an `error` reply | `worker reported an error` |
 | a non-finite cell or position in the structure (not sent; the worker keeps running) | `not finite` |
 
