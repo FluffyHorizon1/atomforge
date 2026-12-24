@@ -104,9 +104,10 @@ exits non-zero if any predicted ground state is wrong or any lattice constant is
 
 `ctest` runs five C++ test programs, `tests/test_atomforge.cpp`, `tests/test_external.cpp`, `tests/test_phonons.cpp`,
 `tests/test_materials_contract.cpp` and `tests/test_eam_limits.cpp` (custom `CHECK` macros, one CTest entry per group),
-three Python checks, `tests/check_nial_results.py` (the three `nial_results_*` entries),
-`tests/check_results_provenance.py` (`results_provenance`) and `tests/check_ctest_skips.py` (`ctest_skip_policy`), and the
-CLI's own `validate` entry. Labels are shown in brackets:
+four Python checks, `tests/check_nial_results.py` (the three `nial_results_*` entries),
+`tests/check_multigrid_kblock.py` (`multigrid_kblock_options`), `tests/check_results_provenance.py`
+(`results_provenance`) and `tests/check_ctest_skips.py` (`ctest_skip_policy`), and the CLI's own `validate` entry.
+Labels are shown in brackets:
 
 | group | what it checks |
 |-------|----------------|
@@ -143,6 +144,7 @@ CLI's own `validate` entry. Labels are shown in brackets:
 | `nial_results_table` [pyscf] | `tests/check_nial_results.py table`: `quantum/nial_pyscf_convergence.py --table`, which reprints the Ni–Al convergence tables from the stored SCFs and computes nothing, must reproduce `results/NiAl_pyscf_convergence.txt` exactly, apart from the date and host lines and the pyscf, numpy and Python versions. Skipped without the `pyscf` module |
 | `nial_results_best` [pyscf] | `tests/check_nial_results.py best`: both Ni–Al best estimates and their error bars, recomputed from `results/NiAl_pyscf_convergence.json` with the arithmetic written out again in the check, match those of `results/NiAl_pyscf_convergence.txt` to 5e-5 eV/atom; the table's estimates rest on the k-meshes the check uses, its k-mesh lines print the two steps (to 0.005 meV/atom) and the term (to 0.05) that the check recomputes, and its cutoff lines name the check's cutoff rows and print the terms it recomputes, to 0.005 meV/atom; and every formation energy quoted with an error bar to three decimal places in `README.md`, `CHANGELOG.md` and `docs/EAM_LIMITATIONS.md` is one of the two, rounded to that place (each file has to quote at least one). Needs only `python3`, so the main CI jobs run it too |
 | `nial_results_scf` [pyscf] | `tests/check_nial_results.py scf`: three SCFs of the study rerun on 4 threads (fcc Ni spin-polarised, fcc Al and B2 NiAl; gth-szv-molopt-sr, 2×2×2 k-points, 400 Ha cutoff, 0.005 Ha smearing) must reproduce the stored `e`, `f` and `e_zero` to 1e-8 Ha. Ni runs with the density built from blocks of 3 k-points (`--multigrid-k-block`), and NiAl once with and once without them; the calls of PySCF's density routine are counted, so a blocked run fails if any call gets more than 3 of the 8 k-points. Skipped without the `pyscf` module |
+| `multigrid_kblock_options` [unit, qa, pyscf] | `tests/check_multigrid_kblock.py`: `quantum/check_pyscf_multigrid_kblock.py` refuses a `--block` of 0, below 0 or of all 216 k-points of its mesh before any SCF runs; `quantum/worker.py pyscf` refuses `--multigrid-k-block` when it is negative or given without `--multigrid`; and the number of density calls that `nial_results_scf` accepts has an upper bound as well as a lower one. Without the `pyscf` module the worker part is left out |
 | `results_provenance` [unit, qa] | every top-level `results/*.txt` and `results/*.json` has a date, a command, a commit and a host, and is named in `results/PROVENANCE.md`. Historical files that do not are an explicit allow-list in `tests/check_results_provenance.py` |
 | `ctest_skip_policy` [unit, ci] | `tests/check_ctest_skips.py --self-test`: the rule CI applies to CTest's JUnit report, tried on three built-in reports. A skipped `external_pyscf`, which is on the allow-list, is accepted; a skipped `external` is reported; a test that ran is not counted as skipped |
 | `structure_misc` [unit] | composition, fraction and supercell bookkeeping; errors for unknown elements, prototypes and parent lattices |
@@ -159,12 +161,13 @@ It does not cover the Monte Carlo ordering search beyond the reduced hull and CL
 shift-invariance check.
 
 The groups that start the Python worker (`external`, `external_relax`, `external_errors`, `external_search`,
-`external_cli`, `external_pyscf` and `external_mace`) need `python3`: without it they exit with 77, which CTest reports as
-skipped. `external_json` and `external_cli_args` do not need it, and `external_locale` then leaves out only its checks
-through the worker. `external_pyscf` is also skipped without the `pyscf` module, as are `nial_results_table` and
+`external_cli`, `external_pyscf` and `external_mace`) need `python3`: without it they exit with 77, which CTest reports
+as skipped. `external_json` and `external_cli_args` do not need it, and `external_locale` then leaves out only its
+checks through the worker. `external_pyscf` is also skipped without the `pyscf` module, as are `nial_results_table` and
 `nial_results_scf`, and `external_mace` without `mace-torch` or without a model file named by `ATOMFORGE_MACE_MODEL`.
-The entries that are Python scripts (`nial_results_table`, `nial_results_best`, `nial_results_scf`, `results_provenance`
-and `ctest_skip_policy`) cannot start without `python3`; CTest then counts them as failed (`Not Run`), not as skipped.
+The entries that are Python scripts (`nial_results_table`, `nial_results_best`, `nial_results_scf`,
+`multigrid_kblock_options`, `results_provenance` and `ctest_skip_policy`) cannot start without `python3`; CTest then
+counts them as failed (`Not Run`), not as skipped.
 
 In CI a skip is not a pass. The `gcc`, `clang`, `werror` and `asan+ubsan` jobs run `tests/check_ctest_skips.py` on
 CTest's JUnit report, and it fails the job for any skipped test outside its allow-list: `external_pyscf`, `external_mace`,
@@ -172,7 +175,8 @@ CTest's JUnit report, and it fails the job for any skipped test outside its allo
 `external_mace` in jobs of their own (`pyscf backend`, `mace backend`), which install the
 packages (`pip install pyscf==2.15.1`; torch 2.15.0 CPU, `mace-torch==0.3.17` and `ase==3.30.0`), fetch `mace-mpa-0-medium.model` from
 the ACEsuit GitHub release, verify its SHA-256, cache it, and fail if the test is skipped. The `pyscf backend` job runs
-every entry labelled `pyscf`, so the three `nial_results_*` entries run there with PySCF installed.
+every entry labelled `pyscf`, so the three `nial_results_*` entries and `multigrid_kblock_options` run there with PySCF
+installed.
 
 ## Toward the quantum level
 
